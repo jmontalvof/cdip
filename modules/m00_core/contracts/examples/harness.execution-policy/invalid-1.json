@@ -1,0 +1,23 @@
+{
+  "policy_id": "policy-default-01",
+  "version": "1.0.0",
+  "timeout_ms": 120000,
+  "step_timeout_ms": 30000,
+  "retry": {
+    "max_attempts": 50,
+    "backoff": "fixed"
+  },
+  "token_budget": {
+    "max_input_tokens": 16000,
+    "max_output_tokens": 2000,
+    "max_total_tokens": 40000,
+    "on_exhausted": "stop"
+  },
+  "max_steps": 8,
+  "sandbox": {
+    "network": "none",
+    "filesystem": "read-only",
+    "max_memory_mb": 512,
+    "max_cpu_seconds": 60
+  }
+}

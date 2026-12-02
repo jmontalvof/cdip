@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.verdict/1.0.0",
+  "title": "Guardrail Verdict",
+  "description": "Result of a guardrail check. Fail-closed: a critical/high finding can never yield allow.",
+  "x-cdip-contract": {
+    "name": "guardrails.verdict",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "stage": {
+      "enum": [
+        "input",
+        "execution",
+        "output"
+      ]
+    },
+    "decision": {
+      "enum": [
+        "allow",
+        "deny",
+        "redact",
+        "require_approval"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "prompt_injection",
+              "pii",
+              "secret",
+              "policy_violation",
+              "unauthorized_tool",
+              "invalid_citation",
+              "unsafe_output",
+              "budget_exceeded",
+              "schema_violation"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "detector": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]{2,64}$"
+          },
+          "detector_kind": {
+            "enum": [
+              "deterministic",
+              "model"
+            ]
+          },
+          "span": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "category",
+          "severity",
+          "detector",
+          "detector_kind"
+        ]
+      }
+    },
+    "redacted_output_ref": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "approval_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "decided_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "request_id",
+    "context",
+    "stage",
+    "decision",
+    "findings",
+    "policy_version",
+    "decided_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "allow"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "low",
+                    "medium"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "require_approval"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "approval_id"
+        ]
+      }
+    }
+  ]
+}

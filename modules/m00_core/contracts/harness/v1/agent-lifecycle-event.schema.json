@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.agent-lifecycle-event/1.0.0",
+  "title": "Agent Lifecycle Event",
+  "description": "Records an agent lifecycle transition (Agent Lifecycle).",
+  "x-cdip-contract": {
+    "name": "harness.agent-lifecycle-event",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M09"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "from_state": {
+      "enum": [
+        "draft",
+        "registered",
+        "validated",
+        "active",
+        "suspended",
+        "retired"
+      ]
+    },
+    "to_state": {
+      "enum": [
+        "draft",
+        "registered",
+        "validated",
+        "active",
+        "suspended",
+        "retired"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 500
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    }
+  },
+  "required": [
+    "agent_id",
+    "from_state",
+    "to_state",
+    "at",
+    "reason"
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.hitl-approval/1.0.0",
+  "title": "Human-in-the-Loop Approval",
+  "description": "Approval record for sensitive operations. Approver must differ from requester; approvals expire.",
+  "x-cdip-contract": {
+    "name": "guardrails.hitl-approval",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "approval_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "operation": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "risk_level": {
+      "enum": [
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "requested_by": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "justification": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 2000
+    },
+    "payload_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "expired"
+      ]
+    },
+    "approver": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "decided_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "approval_id",
+    "context",
+    "operation",
+    "risk_level",
+    "requested_by",
+    "justification",
+    "payload_sha256",
+    "status",
+    "requested_at",
+    "expires_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "approver",
+          "decided_at"
+        ]
+      }
+    }
+  ]
+}

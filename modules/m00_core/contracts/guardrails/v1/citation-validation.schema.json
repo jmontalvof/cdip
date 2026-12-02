@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.citation-validation/1.0.0",
+  "title": "Citation Validation Result",
+  "description": "Deterministic verification that each cited passage exists in the stored original at the stated page.",
+  "x-cdip-contract": {
+    "name": "guardrails.citation-validation",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "answer_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "results": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "citation": {
+            "$ref": "cdip://contracts/guardrails.citation-reference/1.0.0"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "page_mismatch",
+              "quote_not_found",
+              "document_not_found",
+              "hash_mismatch"
+            ]
+          }
+        },
+        "required": [
+          "citation",
+          "status"
+        ]
+      }
+    },
+    "all_verified": {
+      "type": "boolean"
+    },
+    "validated_by": {
+      "const": "deterministic"
+    }
+  },
+  "required": [
+    "context",
+    "answer_id",
+    "results",
+    "all_verified",
+    "validated_by"
+  ]
+}

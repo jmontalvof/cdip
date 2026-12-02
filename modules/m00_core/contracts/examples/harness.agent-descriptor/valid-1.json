@@ -1,0 +1,19 @@
+{
+  "agent_id": "agent-rag-0001",
+  "name": "rag-answerer",
+  "version": "0.1.0",
+  "owner_module": "M07",
+  "lifecycle_state": "registered",
+  "allowed_tools": [
+    "tool-search-0001"
+  ],
+  "risk_level": "medium",
+  "max_steps": 8,
+  "token_budget": {
+    "max_input_tokens": 16000,
+    "max_output_tokens": 2000,
+    "max_total_tokens": 40000,
+    "on_exhausted": "stop"
+  },
+  "hitl_required_for": []
+}

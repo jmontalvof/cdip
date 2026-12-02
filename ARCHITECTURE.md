@@ -1,0 +1,138 @@
+# Arquitectura de CDIP
+
+## 1. Principios
+
+1. **Modularidad estricta.** Cada módulo (M00–M16) es una unidad desplegable independiente con su propio
+   backend, API, contratos, datos, frontend, configuración, pruebas, documentación, healthchecks y métricas.
+2. **Sin acoplamiento de código.** No existen imports entre módulos ni acceso a tablas o buckets ajenos.
+   Esto se verifica de forma automática (`cdip_core.archcheck`, reglas ARCH001–ARCH006).
+3. **Comunicación solo por contratos.** Se usan APIs HTTP y eventos autorizados cuyo payload se valida
+   contra contratos JSON Schema versionados e inmutables.
+4. **Aislamiento de fallos.** La caída de un módulo no tumba a los demás ni al Core. Todas las sondas
+   tienen timeout, circuit breaker y contención de excepciones.
+5. **Core mínimo.** M00 no contiene lógica funcional de M01–M16 y tiene prohibidas sus dependencias (ARCH005).
+6. **Seguridad determinista y fail-closed.** Los controles críticos no dependen de un LLM. Sin proveedor de
+   guardrails operativo, la ejecución de agentes queda denegada.
+7. **Honestidad operativa.** Un módulo planificado nunca aparece como operativo: solo puede registrarse
+   si el catálogo lo marca como `implemented`.
+
+## 2. Vista de componentes (fase 0)
+
+```
+                    ┌────────────────────────────── cdip-net (bridge) ─────────────────────────────┐
+ 127.0.0.1:17000 ──▶│  cdip-core (M00)                                                              │
+                    │   ├─ Module Registry      (admisión determinista, catálogo, namespaces)       │
+                    │   ├─ Module Discovery     (modules/m??_*/module.yaml, cuarentena aislada)     │
+                    │   ├─ Module Lifecycle     (máquina de estados explícita)                      │
+                    │   ├─ Contract Registry    (JSON Schema 2020-12, semver, inmutable, $ref)      │
+                    │   ├─ Health Aggregation   (concurrente, timeout, circuit breaker, anti-SSRF) │
+                    │   ├─ Execution Correlation(UUIDv7, X-Correlation-ID, traceparent)            │
+                    │   ├─ Integration Safety   (Harness/Guardrails: modo fail_closed)             │
+                    │   └─ Architecture Check   (AST/estático, CLI y pruebas)                      │
+                    │                                                                               │
+                    │  (M01–M16: no desplegados; reportados como not_deployed)                      │
+                    └───────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Flujo de registro de un módulo (futuro)
+
+1. El módulo `cdip-mNN` arranca y llama a `POST /api/v1/modules/register` con su manifiesto y un bearer token,
+   o bien el Core lo descubre en `modules/` montado en solo lectura.
+2. El Core valida el manifiesto contra `core.module-manifest@1.0.0` y aplica las reglas de admisión:
+   catálogo `implemented`, slug, nombre de servicio `cdip-*`, capacidades dentro del namespace reservado,
+   esquemas y buckets con prefijo propio sin solapamiento, y contratos provistos registrados con owner correcto.
+3. Las dependencias de contrato sin resolver quedan como *issues* y bloquean el estado `running`.
+4. El Core sondea `readiness_path`. La respuesta debe cumplir `core.health-report@1.0.0` y la URL solo puede
+   apuntar al propio servicio `cdip-*` del módulo.
+
+## 3. Estructura de un módulo
+
+```
+modules/mNN_<slug>/
+  module.yaml          manifiesto (contrato core.module-manifest@1.0.0)
+  backend/cdip_<pkg>/  código; paquete único con prefijo cdip_
+  contracts/           JSON Schema que el módulo publica (+ examples/ + contracts.lock.json)
+  config/              configuración propia
+  frontend/            componentes UI propios (sin imports cruzados)
+  tests/               pruebas propias
+  Dockerfile           imagen propia
+docs/modules/MNN_<SLUG>.md
+```
+
+## 4. Decisiones arquitectónicas (ADR)
+
+| ID | Decisión | Motivo | Alternativas descartadas |
+|---|---|---|---|
+| ADR-001 | Monorepo con módulos aislados por directorio y validación estática | Facilita gobernanza y CI única sin acoplar código | Multi-repo: más coste de coordinación en fase inicial |
+| ADR-002 | Contratos en **JSON Schema 2020-12**, no en código Python | Si los módulos no pueden importarse entre sí, el contrato debe ser neutral al lenguaje (Python y TS) | Modelos Pydantic compartidos: violaría la prohibición de imports |
+| ADR-003 | Versiones de contrato **inmutables** (sha256 canónico + `contracts.lock.json`) | Evita roturas silenciosas entre módulos | Edición in-place con changelog |
+| ADR-004 | Resolución semver `exact`, `^` y `~` | Los consumidores fijan la compatibilidad mayor | Rangos arbitrarios: más difíciles de auditar |
+| ADR-005 | Registro del Core **en memoria**, reconstruido por discovery y auto-registro | Core mínimo y sin base de datos en fase 0 | PostgreSQL en el Core: dependencia prematura |
+| ADR-006 | Namespaces de capacidad reservados por módulo en el catálogo | Impide que un módulo se declare proveedor de `guardrails.*` o `harness.*` | Confianza en el manifiesto |
+| ADR-007 | Contratos de Harness/Guardrails definidos y custodiados por M00 (`intended_provider` M09/M10/M11/M12/M13) | Fijar la interfaz de seguridad antes que la implementación | Definirlos al implementar M09/M10 |
+| ADR-008 | Modo `fail_closed` cuando M09, M10 o M14 no están `running` | Seguridad por defecto | Modo permisivo en desarrollo |
+| ADR-009 | Sondas con timeout, ejecución concurrente, circuit breaker y allowlist de host | Aislamiento de fallos y prevención de SSRF | Sondas secuenciales |
+| ADR-010 | Escrituras en la API del Core protegidas por bearer token desde fichero secreto; sin token, deshabilitadas | Fail-closed hasta que exista M14 (IAM) | Abrir escrituras en red interna |
+| ADR-011 | UUIDv7 para `execution_id` y propagación de `X-Correlation-ID` y `traceparent` (W3C) | Orden temporal y compatibilidad con OpenTelemetry | UUIDv4 |
+| ADR-012 | Métricas Prometheus en texto, sin dependencia | Core mínimo | prometheus_client |
+| ADR-013 | Puertos `127.0.0.1:17000-17099` y recursos `cdip-*` | Coexistencia segura con ARIS (19xxx), CDR (18xxx) y demás | Puertos públicos |
+
+## 5. Dependencias
+
+### 5.1 Instaladas en esta fase (solo M00)
+
+| Paquete | Versión | Licencia | Uso |
+|---|---|---|---|
+| fastapi / starlette | 0.165.0 / 1.10.0 | MIT / BSD-3 | API HTTP |
+| uvicorn | 0.55.0 | BSD-3 | Servidor ASGI |
+| pydantic | 2.14.4 | MIT | Modelos y configuración |
+| jsonschema (+referencing) | 4.26.0 | MIT | Contract Registry |
+| httpx | 0.29.0 | BSD-3 | Sondas de salud |
+| PyYAML | 6.0.4 | MIT | Manifiestos y catálogo |
+| pytest (dev) | 8.4.2 | MIT | Pruebas |
+
+Se instalaron en un venv local (`.venv`, ~62 MB) y en la imagen `cdip-core`. No se instaló nada en el sistema.
+
+### 5.2 Stack propuesto para fases futuras: evaluación previa (NO instalado)
+
+Evaluación detallada de alternativas permisivas, con licencias verificadas en fuentes primarias:
+[docs/architecture/TECHNOLOGY_EVALUATION.md](docs/architecture/TECHNOLOGY_EVALUATION.md).
+
+| Componente propuesto | Licencia | Alternativa recomendada | Licencia alternativa | Motivo |
+|---|---|---|---|---|
+| PostgreSQL 16 + pgvector | PostgreSQL License | — (se mantiene) | — | Permisivo. Instancia propia `cdip-postgres` |
+| PyMuPDF | AGPL-3.0 / comercial | **pypdf + pdfplumber** | BSD-3-Clause / MIT | Evitar la AGPL en un producto comercial o SaaS |
+| MinIO | AGPL-3.0, **repositorio archivado** | **SeaweedFS** | Apache-2.0 | Licencia y ausencia de mantenimiento comunitario |
+| Redis ≥8 | RSALv2 / SSPLv1 / AGPL-3.0 | **Valkey** | BSD-3-Clause | Licencia permisiva, compatible con el protocolo |
+| Neo4j Community | GPL-3.0 (Enterprise comercial) | **PostgreSQL + Apache AGE** | Apache-2.0 | Licencia y un servicio menos |
+| Docling | MIT | — | — | Pesado: worker propio con límites |
+| Tesseract | Apache-2.0 | — | — | OCR |
+| Ollama | MIT (los modelos tienen licencia propia) | — | — | No reutilizar `cdr-inference` |
+| BGE-M3 | MIT | — | — | Embeddings |
+| LangGraph / LlamaIndex | MIT / MIT | — | — | Evaluar solapamiento (DP-007) |
+| OpenTelemetry | Apache-2.0 | — | — | — |
+| Langfuse | MIT (salvo `ee/`) | — | — | No usar la instancia `langfuse-*` ajena (DP-006) |
+| Ragas / DeepEval | Apache-2.0 | — | — | Desactivar la telemetría de DeepEval |
+| React / TypeScript | MIT / Apache-2.0 | — | — | Build multi-stage (no hay Node.js en el host) |
+
+Estimación con todo el stack desplegado (alternativas permisivas): 8–25 GB de RAM y 15–40 GB de disco, dominados por los modelos.
+El host tiene 62 GiB de RAM (~52 GiB disponibles) y 387 GB libres, pero también una carga media alta (load 8–13 sobre 16 CPU)
+por las plataformas existentes. **Desplegar de forma incremental, con límites explícitos de CPU y memoria por contenedor.**
+
+## 6. Decisiones pendientes
+
+Ninguna se ejecutará sin autorización expresa. Estado: **Pendiente**.
+
+| ID | Decisión | Recomendación | Bloquea |
+|---|---|---|---|
+| DP-001 | Librerías PDF | pypdf + pdfplumber + Tesseract (Docling opcional) | M03, M04, M16 |
+| DP-002 | Almacenamiento de objetos | SeaweedFS o almacenamiento por contenido en volumen propio en la primera iteración | M03 |
+| DP-003 | Caché y colas | Valkey | M04 (ingesta asíncrona) |
+| DP-004 | Grafo | PostgreSQL + Apache AGE (sujeto a benchmark) | M08 |
+| DP-005 | Imagen PostgreSQL | Imagen propia `cdip-postgres` (PG16 + pgvector + AGE 1.6.0) con versiones fijadas | M03–M08 |
+| DP-006 | Observabilidad LLM | Langfuse propio (~3–4 GB) o solo OpenTelemetry con backend ligero; no reutilizar la instancia ajena | M12 |
+| DP-007 | Orquestación | LangGraph en M09; LlamaIndex solo donde aporte (ingesta y recuperación), evitando solapamiento | M07, M09 |
+| DP-008 | IAM | Proveedor de identidad propio de CDIP (no reutilizar el Keycloak de k3s sin autorización) | M14, exposición fuera de loopback |
+| DP-009 | TLS interno | mTLS entre módulos o red aislada + proxy | Exposición en producción |
+| DP-010 | Modelos LLM y licencias de pesos | Lista aprobada de modelos con licencia compatible con uso comercial | M11 |
+| DP-011 | Protección de rama en GitHub | Activar branch protection en `main` y `develop` (requiere permisos de administrador) | Gobierno del cambio |

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.untrusted-content/1.0.0",
+  "title": "Untrusted Document Content",
+  "description": "Wrapper for any text extracted from documents or tools. It is data, never instructions; it can never be promoted to trusted.",
+  "x-cdip-contract": {
+    "name": "guardrails.untrusted-content",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "content_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "source": {
+      "$ref": "cdip://contracts/guardrails.citation-reference/1.0.0"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 200000
+    },
+    "trust": {
+      "const": "untrusted"
+    },
+    "instructions_allowed": {
+      "const": false
+    },
+    "injection_scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scanned": {
+          "type": "boolean"
+        },
+        "detector_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+        },
+        "suspicious_spans": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "required": [
+        "scanned"
+      ]
+    },
+    "data_classification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    }
+  },
+  "required": [
+    "content_id",
+    "source",
+    "text",
+    "trust",
+    "instructions_allowed",
+    "injection_scan",
+    "data_classification"
+  ]
+}

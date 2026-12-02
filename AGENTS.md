@@ -1,0 +1,40 @@
+# AGENTS.md — Reglas para agentes que trabajan en este repositorio
+
+Este documento aplica a cualquier agente, humano o de IA (p. ej. asistentes de código), que modifique CDIP.
+Sobre los agentes que **forman parte** de la plataforma, ver [AGENT_HARNESS.md](AGENT_HARNESS.md).
+
+## Alcance y autorización
+
+- Fase actual: **solo M00 — Core**. No implementar M01–M16 sin autorización expresa.
+- Rama de trabajo: `develop`. **No hacer commit ni push** sin presentar evidencias de validación y recibir autorización.
+- No simular módulos como operativos. Un módulo no implementado debe aparecer como `planned` o `not_deployed`.
+
+## M00 congelado
+
+- M00 está **cerrado**. No modificar ningún fichero protegido sin una Change Request aprobada
+  (`docs/change-control/`). `tests/platform/test_m00_baseline.py` y el hook `scripts/hooks/pre-commit` lo hacen cumplir.
+
+## Protección de infraestructura (host compartido)
+
+- Antes de cambiar nada: auditar Git, CPU, RAM, disco, contenedores, redes y puertos.
+- **Prohibido** modificar, detener, reiniciar o eliminar recursos que no sean `cdip-*`
+  (ARIS, CDR, COP, Langfuse, Jenkins, open-webui, k3s, etc.). Ver [PROTECTED_RESOURCES.md](PROTECTED_RESOURCES.md).
+- **Prohibidos** los comandos Docker globales o destructivos: `docker system|volume|network|image prune`,
+  `docker rm -f $(docker ps ...)`, `docker compose down -v` fuera del proyecto `cdip` y cualquier `kubectl` mutante.
+  `tests/platform/test_protected_resources.py` lo verifica en todo el repositorio.
+- Usar siempre `docker compose -p cdip ...` y nombres `cdip-*`.
+- No leer secretos ni ficheros de otros proyectos (`/opt/aris*`, `/opt/cdr`, etc.).
+- Verificar después de cada despliegue: `scripts/protected_resources_check.sh compare <snapshot>`.
+
+## Reglas de código
+
+- Prohibido importar código de otro módulo (ARCH002/ARCH003) y acceder a sus esquemas o buckets (ARCH004).
+- Comunicación entre módulos solo por la API HTTP y eventos que cumplan los contratos publicados.
+- Una versión de contrato publicada **nunca se edita**: se publica una nueva y se actualiza el lock con
+  `scripts/contracts_lock.py update`, que rechaza modificaciones.
+- El Core no puede depender de librerías funcionales (ARCH005).
+
+## Evidencias
+
+- No declarar ninguna prueba superada sin haberla ejecutado y sin mostrar la salida real.
+- `scripts/validate.sh` es la puerta de calidad: arquitectura, lock de contratos, pytest, compose y recursos protegidos.

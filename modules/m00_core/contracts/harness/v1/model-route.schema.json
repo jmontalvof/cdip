@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.model-route/1.0.0",
+  "title": "Model Route Decision (Model Router)",
+  "description": "Routing decision for an LLM call. Confidential and restricted data MUST be routed to local deployments.",
+  "x-cdip-contract": {
+    "name": "harness.model-route",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M11"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "route_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "task_class": {
+      "enum": [
+        "chat",
+        "rag_answer",
+        "extraction",
+        "classification",
+        "embedding",
+        "rerank",
+        "evaluation"
+      ]
+    },
+    "data_classification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "deployment": {
+      "enum": [
+        "local",
+        "remote"
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{2,40}$"
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:/-]{2,128}$"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "decided_by": {
+      "const": "deterministic"
+    }
+  },
+  "required": [
+    "route_id",
+    "context",
+    "task_class",
+    "data_classification",
+    "deployment",
+    "provider",
+    "model",
+    "decided_by"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "data_classification": {
+            "enum": [
+              "confidential",
+              "restricted"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "deployment": {
+            "const": "local"
+          }
+        }
+      }
+    }
+  ]
+}

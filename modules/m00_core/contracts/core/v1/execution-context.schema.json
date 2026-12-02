@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/core.execution-context/1.0.0",
+  "title": "Execution Context",
+  "description": "Identifies and correlates one execution across modules. Propagated via X-Execution-ID / X-Correlation-ID headers.",
+  "x-cdip-contract": {
+    "name": "core.execution-context",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "parent_execution_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "causation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "module_id": {
+      "type": "string",
+      "pattern": "^M[0-9]{2}$"
+    },
+    "actor": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^00-[a-f0-9]{32}-[a-f0-9]{16}-[a-f0-9]{2}$"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "execution_id",
+    "correlation_id",
+    "module_id",
+    "started_at"
+  ]
+}

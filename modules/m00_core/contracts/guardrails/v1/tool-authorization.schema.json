@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.tool-authorization/1.0.0",
+  "title": "Tool Authorization",
+  "description": "Per-call authorization of a tool invocation by an agent. Bound to the exact argument hash.",
+  "x-cdip-contract": {
+    "name": "guardrails.tool-authorization",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "authorization_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "tool_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "arguments_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "authorized": {
+      "type": "boolean"
+    },
+    "policy_decision_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "requires_approval": {
+      "type": "boolean"
+    },
+    "approval_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "authorization_id",
+    "context",
+    "agent_id",
+    "tool_id",
+    "arguments_sha256",
+    "authorized",
+    "policy_decision_id",
+    "requires_approval",
+    "expires_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "requires_approval": {
+            "const": true
+          },
+          "authorized": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "approval_id"
+        ]
+      }
+    }
+  ]
+}

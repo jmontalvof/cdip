@@ -1,0 +1,7 @@
+{
+  "agent_id": "agent-rag-0001",
+  "from_state": "validated",
+  "to_state": "running",
+  "at": "2026-12-02T21:00:00Z",
+  "reason": "evals passed"
+}

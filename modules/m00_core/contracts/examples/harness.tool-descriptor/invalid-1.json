@@ -1,0 +1,14 @@
+{
+  "tool_id": "tool-search-0001",
+  "name": "semantic_search",
+  "version": "0.1.0",
+  "owner_module": "M06",
+  "input_contract": "search.query@^1.0",
+  "output_contract": "search.results@^1.0",
+  "side_effects": "delete",
+  "data_classification_max": "confidential",
+  "requires_approval": false,
+  "idempotent": true,
+  "timeout_ms": 5000,
+  "sandbox_profile": "none"
+}

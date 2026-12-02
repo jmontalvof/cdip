@@ -1,0 +1,35 @@
+{
+  "manifest_version": 1,
+  "id": "M03",
+  "slug": "document-repository",
+  "name": "Document Repository",
+  "version": "0.1.0",
+  "criticality": "high",
+  "package": "cdip_document_repository",
+  "runtime": {
+    "service": "cdip-m03",
+    "base_url": "http://cdip-m03:8000",
+    "liveness_path": "/health/live",
+    "readiness_path": "/health/ready",
+    "metrics_path": "/metrics"
+  },
+  "data": {
+    "owns_schemas": [
+      "public"
+    ],
+    "owns_buckets": []
+  },
+  "contracts": {
+    "provides": [],
+    "consumes": [
+      "core.execution-context@^1.0"
+    ]
+  },
+  "capabilities": [
+    "documents.store"
+  ],
+  "events": {
+    "publishes": [],
+    "subscribes": []
+  }
+}

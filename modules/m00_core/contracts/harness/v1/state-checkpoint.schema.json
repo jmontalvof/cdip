@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.state-checkpoint/1.0.0",
+  "title": "State Checkpoint (State Manager / Checkpoints)",
+  "description": "Durable checkpoint of an agent execution graph, integrity-protected by sha256.",
+  "x-cdip-contract": {
+    "name": "harness.state-checkpoint",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M09"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "checkpoint_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "node": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "state_ref": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "state_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "resumable": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "checkpoint_id",
+    "context",
+    "agent_id",
+    "step",
+    "state_ref",
+    "state_sha256",
+    "created_at",
+    "resumable"
+  ]
+}

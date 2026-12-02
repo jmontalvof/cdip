@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.memory-record/1.0.0",
+  "title": "Memory Record (Memory Manager)",
+  "description": "A persisted memory item. Memory is untrusted on recall and carries provenance and retention.",
+  "x-cdip-contract": {
+    "name": "harness.memory-record",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M09"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "memory_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "scope": {
+      "enum": [
+        "execution",
+        "session",
+        "agent",
+        "user"
+      ]
+    },
+    "owner_module": {
+      "type": "string",
+      "pattern": "^M[0-9]{2}$"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "subject_ref": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "content_ref": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "data_classification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "contains_pii": {
+      "type": "boolean"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "execution_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+        },
+        "source": {
+          "enum": [
+            "user",
+            "document",
+            "tool",
+            "agent"
+          ]
+        }
+      },
+      "required": [
+        "execution_id",
+        "source"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "memory_id",
+    "scope",
+    "owner_module",
+    "content_ref",
+    "content_sha256",
+    "data_classification",
+    "contains_pii",
+    "provenance",
+    "created_at",
+    "expires_at"
+  ]
+}

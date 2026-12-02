@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+# Secrets / local config
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+# Frontend
+node_modules/
+dist/
+# Evidence produced locally
+reports/local/

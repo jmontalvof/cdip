@@ -1,0 +1,14 @@
+{
+  "trace_id": "cccccccccccccccccccccccccccccccc",
+  "span_id": "dddddddddddddddd",
+  "name": "retrieve",
+  "kind": "retrieval",
+  "module_id": "M07",
+  "execution_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+  "start_time": "2026-12-02T21:00:00Z",
+  "end_time": "2026-12-02T21:00:01Z",
+  "status": "ok",
+  "attributes": {
+    "document_text": "raw text"
+  }
+}

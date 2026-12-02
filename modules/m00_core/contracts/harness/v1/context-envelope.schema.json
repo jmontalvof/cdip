@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.context-envelope/1.0.0",
+  "title": "Context Envelope (Context Manager)",
+  "description": "Ordered context handed to a model. Retrieved documents, tool results, memory and user input are ALWAYS untrusted data.",
+  "x-cdip-contract": {
+    "name": "harness.context-envelope",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M09"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "segments": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+          },
+          "role": {
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "retrieved_document",
+              "tool_result",
+              "memory"
+            ]
+          },
+          "trust": {
+            "enum": [
+              "trusted",
+              "untrusted"
+            ]
+          },
+          "content_ref": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "token_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "cdip://contracts/guardrails.citation-reference/1.0.0"
+          }
+        },
+        "required": [
+          "segment_id",
+          "role",
+          "trust",
+          "content_ref"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "role": {
+                  "enum": [
+                    "retrieved_document",
+                    "tool_result",
+                    "memory",
+                    "user"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "trust": {
+                  "const": "untrusted"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "total_tokens": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "context",
+    "agent_id",
+    "segments"
+  ]
+}

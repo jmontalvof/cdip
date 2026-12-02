@@ -1,0 +1,15 @@
+{
+  "route_id": "route-00000001",
+  "context": {
+    "execution_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    "correlation_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a00",
+    "module_id": "M09",
+    "started_at": "2026-12-02T21:00:00Z"
+  },
+  "task_class": "rag_answer",
+  "data_classification": "confidential",
+  "deployment": "local",
+  "provider": "ollama",
+  "model": "qwen2.5:7b",
+  "decided_by": "deterministic"
+}

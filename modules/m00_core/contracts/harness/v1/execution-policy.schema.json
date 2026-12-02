@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.execution-policy/1.0.0",
+  "title": "Execution Policy (Retry, Timeout, Token Budget, Sandbox)",
+  "description": "Deterministic limits applied by the harness to every agent execution.",
+  "x-cdip-contract": {
+    "name": "harness.execution-policy",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M09"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "policy_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 3600000
+    },
+    "step_timeout_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 600000
+    },
+    "retry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "backoff": {
+          "enum": [
+            "none",
+            "fixed",
+            "exponential"
+          ]
+        },
+        "initial_delay_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "retry_on": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "timeout",
+              "transient",
+              "rate_limited"
+            ]
+          }
+        }
+      },
+      "required": [
+        "max_attempts",
+        "backoff"
+      ]
+    },
+    "token_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_input_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200000
+        },
+        "max_total_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000000
+        },
+        "on_exhausted": {
+          "enum": [
+            "stop",
+            "require_approval"
+          ]
+        }
+      },
+      "required": [
+        "max_input_tokens",
+        "max_output_tokens",
+        "max_total_tokens",
+        "on_exhausted"
+      ]
+    },
+    "max_steps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "sandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "enum": [
+            "none",
+            "allowlist"
+          ]
+        },
+        "network_allowlist": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^cdip-[a-z0-9-]+(:[0-9]{2,5})?$"
+          }
+        },
+        "filesystem": {
+          "enum": [
+            "none",
+            "read-only",
+            "scratch"
+          ]
+        },
+        "max_memory_mb": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 16384
+        },
+        "max_cpu_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        }
+      },
+      "required": [
+        "network",
+        "filesystem",
+        "max_memory_mb",
+        "max_cpu_seconds"
+      ]
+    }
+  },
+  "required": [
+    "policy_id",
+    "version",
+    "timeout_ms",
+    "retry",
+    "token_budget",
+    "max_steps",
+    "sandbox"
+  ]
+}

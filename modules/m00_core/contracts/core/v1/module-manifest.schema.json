@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/core.module-manifest/1.0.0",
+  "title": "Module Manifest",
+  "description": "Declares a CDIP module: identity, runtime endpoints, owned data, provided/consumed contracts and capabilities.",
+  "x-cdip-contract": {
+    "name": "core.module-manifest",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "manifest_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^M[0-9]{2}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,30}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "criticality": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "package": {
+      "type": "string",
+      "pattern": "^cdip_[a-z0-9_]+$"
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^cdip-[a-z0-9-]+$"
+        },
+        "base_url": {
+          "type": "string",
+          "pattern": "^https?://[a-z0-9.-]+(:[0-9]{2,5})?$"
+        },
+        "liveness_path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9/_-]*$"
+        },
+        "readiness_path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9/_-]*$"
+        },
+        "metrics_path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9/_-]*$"
+        }
+      },
+      "required": [
+        "service",
+        "liveness_path",
+        "readiness_path",
+        "metrics_path"
+      ]
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owns_schemas": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^cdip_m[0-9]{2}(_[a-z0-9]+)*$"
+          }
+        },
+        "owns_buckets": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^cdip-m[0-9]{2}(-[a-z0-9]+)*$"
+          }
+        }
+      },
+      "required": [
+        "owns_schemas",
+        "owns_buckets"
+      ]
+    },
+    "contracts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^contracts/[A-Za-z0-9_./-]+\\.schema\\.json$"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "path"
+            ]
+          }
+        },
+        "consumes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@(\\^|~)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(\\.(0|[1-9]\\d*))?$"
+          }
+        }
+      },
+      "required": [
+        "provides",
+        "consumes"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$"
+      }
+    },
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publishes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@(\\^|~)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(\\.(0|[1-9]\\d*))?$"
+          }
+        },
+        "subscribes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@(\\^|~)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(\\.(0|[1-9]\\d*))?$"
+          }
+        }
+      },
+      "required": [
+        "publishes",
+        "subscribes"
+      ]
+    }
+  },
+  "required": [
+    "manifest_version",
+    "id",
+    "slug",
+    "name",
+    "version",
+    "criticality",
+    "package",
+    "runtime",
+    "data",
+    "contracts",
+    "capabilities",
+    "events"
+  ]
+}

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# CDIP pre-commit gate (enable with: git config core.hooksPath scripts/hooks)
+# Blocks commits that break M00's frozen baseline, contract immutability or modularity.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+PY=.venv/bin/python
+[[ -x "$PY" ]] || { echo "pre-commit: .venv missing (see README)"; exit 1; }
+PYTHONPATH=modules/m00_core/backend "$PY" -m cdip_core.archcheck . >/dev/null || { echo "pre-commit: architecture violations (run python -m cdip_core.archcheck)"; exit 1; }
+"$PY" scripts/contracts_lock.py check >/dev/null || { echo "pre-commit: contract lock violation"; exit 1; }
+"$PY" scripts/m00_baseline.py check || { echo "pre-commit: M00 is frozen; an approved Change Request is required"; exit 1; }

@@ -1,0 +1,51 @@
+# Control de cambios — módulos cerrados
+
+## Estado
+
+| Módulo | Estado | Baseline | Change Request de cierre |
+|---|---|---|---|
+| M00 — Core | **CERRADO / CONGELADO** | `m00_baseline.lock.json` | [CR-0000](CR-0000-M00-BASELINE.md) |
+
+## Política
+
+Ningún fichero protegido de M00 puede modificarse, añadirse ni eliminarse sin:
+
+1. **Autorización expresa** del responsable del proyecto.
+2. Una **Change Request** (`CR-NNNN-<titulo>.md`, basada en [CR_TEMPLATE.md](CR_TEMPLATE.md)) con estado
+   `Aprobado`, el aprobador indicado y el análisis de impacto en contratos, API, seguridad y otros módulos.
+3. **Pruebas de regresión completas en verde.** `scripts/m00_baseline.py update --cr CR-NNNN` ejecuta toda la suite
+   y se niega a actualizar el baseline si falla una sola prueba.
+
+## Ámbito protegido
+
+Definido en `scripts/m00_baseline.py` (`PROTECTED_DIRS` y `PROTECTED_FILES`):
+
+- todo `modules/m00_core/` (código, contratos, lock de contratos, catálogo, configuración, frontend, pruebas, Dockerfile y dependencias);
+- `docs/modules/M00_CORE.md`;
+- `scripts/contracts_lock.py` y `scripts/m00_baseline.py`;
+- las pruebas de plataforma que garantizan las propiedades de M00 (arquitectura, recursos protegidos, seguridad y regresión, baseline)
+  y el snapshot de la API pública.
+
+## Controles automáticos (deterministas)
+
+| Control | Qué detecta |
+|---|---|
+| `tests/platform/test_m00_baseline.py` | Cualquier fichero protegido añadido, eliminado o modificado respecto al baseline aprobado |
+| `scripts/contracts_lock.py check` | Modificación de una versión de contrato publicada (inmutabilidad) |
+| `tests/platform/snapshots/openapi_paths.json` | Cambios en la superficie de la API pública del Core |
+| `cdip_core.archcheck` | Violaciones de modularidad (ARCH001–ARCH006) |
+| `scripts/hooks/pre-commit` | Bloquea commits locales que rompan cualquiera de los anteriores |
+| `.github/CODEOWNERS` | Exige revisión del propietario en PR que toquen M00 (efectivo con branch protection, DP-011) |
+
+## Procedimiento para cambiar M00
+
+1. Crear `docs/change-control/CR-NNNN-<titulo>.md` desde la plantilla, con estado `Propuesto`.
+2. Obtener la aprobación expresa y registrar `Estado: Aprobado` y `Aprobado por`.
+3. Implementar el cambio. Una versión de contrato publicada no se edita: se publica una nueva.
+4. `scripts/m00_baseline.py update --cr CR-NNNN`, que ejecuta la regresión completa y re-firma el baseline.
+5. `scripts/validate.sh` en verde. El commit referencia la CR.
+
+## Lo que NO requiere CR
+
+Añadir módulos nuevos (M01–M16) en sus propios directorios, una vez autorizados, siempre que no toquen ficheros protegidos.
+Cambiar el estado de un módulo en `module_catalog.yaml` **sí** requiere CR, porque el catálogo pertenece a M00.

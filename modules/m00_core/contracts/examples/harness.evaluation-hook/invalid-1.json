@@ -1,0 +1,14 @@
+{
+  "hook_id": "hook-00000001",
+  "agent_id": "agent-rag-0001",
+  "hook_point": "pre_output",
+  "evaluator": "citation_faithfulness",
+  "metrics": [
+    "faithfulness"
+  ],
+  "thresholds": {
+    "faithfulness": 0.8
+  },
+  "sampling_rate": 0.1,
+  "blocking": true
+}

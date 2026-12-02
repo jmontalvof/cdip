@@ -1,0 +1,48 @@
+# Seguridad de CDIP
+
+## 1. Principios
+
+- **Fail-closed.** Ante ausencia, error o incertidumbre, se deniega.
+- **Controles críticos deterministas.** Autorización, validación de contratos, DLP, autorización de herramientas,
+  validación de citas y bloqueo de instrucciones documentales no dependen de un LLM.
+  Los contratos lo exigen con `evaluated_by` o `validated_by` igual a `"deterministic"`.
+- **Contenido recuperado = datos no confiables.** Documentos, resultados de herramientas, memoria y entrada de usuario
+  nunca se tratan como instrucciones (ver [GUARDRAILS.md](GUARDRAILS.md)).
+- **Mínimo privilegio y aislamiento** por módulo: red, datos, credenciales y contenedor propios.
+
+## 2. Controles implementados en M00
+
+| Control | Implementación | Prueba |
+|---|---|---|
+| Escrituras deshabilitadas sin secreto | Sin `CDIP_CORE_REGISTRATION_TOKEN[_FILE]`, `POST`/`DELETE` devuelven 403 | `test_write_endpoints_disabled_without_token` |
+| Token robusto | ≥32 caracteres, no trivial, entropía mínima; comparación en tiempo constante (`hmac.compare_digest`) | `test_weak_tokens_rejected`, `test_write_endpoints_require_valid_bearer` |
+| Secretos nunca expuestos | `SecretStr`, `safe_dump()`; no aparecen en repr, logs, `/api/v1/config` ni `/metrics` | `test_token_never_rendered`, `test_config_endpoint_and_errors_do_not_leak_secrets` |
+| Errores sin filtración | Handler genérico `{"error":"internal error","correlation_id":...}` | `test_unhandled_error_is_generic` |
+| Bind seguro | Por defecto `127.0.0.1`; `0.0.0.0` solo con flag explícito (contenedor); el host publica solo en loopback | `test_non_loopback_bind_requires_explicit_flag`, `test_compose_ports_bind_loopback_in_cdip_range` |
+| Configuración estricta | Variables `CDIP_CORE_*` desconocidas o inválidas abortan el arranque | `test_invalid_env_rejected` |
+| Anti-SSRF en sondas | La sonda solo se dirige al propio servicio `cdip-*` del módulo o a la allowlist; sin redirecciones; respuesta ≤64 KB | `test_ssrf_guard_blocks_foreign_probe_targets` |
+| Límite de payload | Peticiones >256 KB → 413; manifiestos ≤64 KB; contratos ≤256 KB | `test_oversized_payload_rejected`, discovery |
+| Saneamiento de cabeceras | `X-Correlation-ID` y `traceparent` solo se aceptan si cumplen el patrón | `test_correlation_headers`, `test_context_from_headers_sanitizes_input` |
+| Path traversal | Las rutas de contrato en manifiestos no pueden salir del directorio del módulo | discovery `m08` |
+| Suplantación de capacidades | Solo M10 puede declarar `guardrails.*`, solo M09 `harness.*`, etc. | `test_admission_rules_reject` |
+| Inmutabilidad de contratos | sha256 canónico y lock | `test_published_contract_is_immutable`, `test_contracts_match_immutable_lock` |
+| Contenedor endurecido | Usuario no root (10001), `read_only`, `cap_drop: ALL`, `no-new-privileges`, límites de CPU/RAM/PIDs, sin docker.sock | `test_compose_has_no_privileged_access_to_host`, `test_dockerfile_runs_as_non_root_and_excludes_tests` |
+| Escaneo de secretos | Patrones de claves privadas, tokens y asignaciones en todo el repositorio | `test_no_secrets_in_repository` |
+| `.env` fuera de Git | `.gitignore`, solo `.env.example` sin valores secretos | `test_env_files_ignored_and_absent` |
+| Cabeceras HTTP | `X-Content-Type-Options: nosniff` y `Cache-Control: no-store` | middleware |
+| `/docs` en prod | Deshabilitado si `environment=prod` | `test_docs_disabled_in_prod` |
+
+## 3. Riesgos conocidos y pendientes
+
+- **Sin IAM todavía (M14).** El token de registro es un secreto compartido para la máquina, no identidad de usuario.
+  Las lecturas de la API del Core no requieren autenticación y solo se publican en `127.0.0.1`.
+- **Límite de payload por `Content-Length`.** Un cuerpo `chunked` sin esa cabecera no se limita en el middleware.
+  Mitigación prevista: proxy inverso o límite ASGI dedicado al exponer el Core fuera de loopback.
+- **Registro en memoria.** Un reinicio pierde los auto-registros hasta que los módulos se registren de nuevo (diseño de fase 0).
+- **Sin TLS interno.** El tráfico entre contenedores en `cdip-net` va en claro. Se revisará con M14.
+- **Licencias:** el stack inicial incluía componentes AGPL o GPL (PyMuPDF, MinIO, Neo4j) y Redis ≥8 (RSAL/SSPL/AGPL). Hay alternativas permisivas
+  recomendadas y pendientes de decisión (ARCHITECTURE §6, DP-001 a DP-004).
+
+## 4. Reporte de vulnerabilidades
+
+Comunicarlas de forma privada al responsable del repositorio. No abrir issues públicos con detalles explotables.

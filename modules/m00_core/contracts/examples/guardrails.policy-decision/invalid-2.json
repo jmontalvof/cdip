@@ -1,0 +1,20 @@
+{
+  "decision_id": "pd-000000001",
+  "context": {
+    "execution_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    "correlation_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a00",
+    "module_id": "M09",
+    "started_at": "2026-12-02T21:00:00Z"
+  },
+  "subject": {
+    "kind": "agent",
+    "id": "agent-rag-0001"
+  },
+  "action": "tool.invoke",
+  "resource": "tool-search-0001",
+  "decision": "allow",
+  "matched_policy": "rag-read-tools",
+  "policy_version": "1.0.0",
+  "evaluated_by": "llm",
+  "decided_at": "2026-12-02T21:00:00Z"
+}

@@ -1,0 +1,7 @@
+# M00 Core is frozen (docs/change-control/CHANGE_CONTROL.md). Changes require owner review + approved CR.
+/modules/m00_core/                 @jmontalvof
+/docs/modules/M00_CORE.md          @jmontalvof
+/docs/change-control/              @jmontalvof
+/scripts/                          @jmontalvof
+/tests/platform/                   @jmontalvof
+/docker-compose.yml                @jmontalvof

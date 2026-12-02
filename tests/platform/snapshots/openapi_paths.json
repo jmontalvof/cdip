@@ -1,0 +1,19 @@
+[
+  "DELETE /api/v1/modules/{module_id}",
+  "GET /api/v1/catalog",
+  "GET /api/v1/config",
+  "GET /api/v1/contracts",
+  "GET /api/v1/contracts/{name}/{version}",
+  "GET /api/v1/discovery",
+  "GET /api/v1/health/aggregate",
+  "GET /api/v1/integration/safety",
+  "GET /api/v1/modules",
+  "GET /api/v1/modules/{module_id}",
+  "GET /health/live",
+  "GET /health/ready",
+  "GET /metrics",
+  "POST /api/v1/contracts",
+  "POST /api/v1/contracts/{name}/{version}/validate",
+  "POST /api/v1/modules/register",
+  "POST /api/v1/modules/{module_id}/lifecycle"
+]

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/core.lifecycle-command/1.0.0",
+  "title": "Module Lifecycle Command",
+  "description": "Requests a lifecycle transition for a registered module. Allowed transitions are enforced by M00.",
+  "x-cdip-contract": {
+    "name": "core.lifecycle-command",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "module_id": {
+      "type": "string",
+      "pattern": "^M[0-9]{2}$"
+    },
+    "target_state": {
+      "enum": [
+        "starting",
+        "running",
+        "degraded",
+        "stopping",
+        "stopped",
+        "failed"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 500
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    }
+  },
+  "required": [
+    "module_id",
+    "target_state",
+    "reason"
+  ]
+}

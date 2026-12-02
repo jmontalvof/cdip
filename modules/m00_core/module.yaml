@@ -1,0 +1,59 @@
+# M00 — Core module manifest (contract: core.module-manifest@1.0.0)
+manifest_version: 1
+id: M00
+slug: core
+name: Core
+version: 0.1.0
+description: >-
+  Minimal platform kernel: module registry, discovery, lifecycle, contract registry,
+  health aggregation, execution correlation, Harness/Guardrails integration contracts
+  and architecture validation. Contains no functional logic of M01-M16.
+criticality: critical
+package: cdip_core
+runtime:
+  service: cdip-core
+  base_url: http://cdip-core:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  # Phase 0: the registry is in-memory and rebuilt from discovery/self-registration. No database.
+  owns_schemas: []
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: core.event-envelope, version: 1.0.0, path: contracts/core/v1/event-envelope.schema.json}
+    - {name: core.execution-context, version: 1.0.0, path: contracts/core/v1/execution-context.schema.json}
+    - {name: core.health-report, version: 1.0.0, path: contracts/core/v1/health-report.schema.json}
+    - {name: core.lifecycle-command, version: 1.0.0, path: contracts/core/v1/lifecycle-command.schema.json}
+    - {name: core.module-manifest, version: 1.0.0, path: contracts/core/v1/module-manifest.schema.json}
+    - {name: guardrails.check-request, version: 1.0.0, path: contracts/guardrails/v1/check-request.schema.json}
+    - {name: guardrails.citation-reference, version: 1.0.0, path: contracts/guardrails/v1/citation-reference.schema.json}
+    - {name: guardrails.citation-validation, version: 1.0.0, path: contracts/guardrails/v1/citation-validation.schema.json}
+    - {name: guardrails.hitl-approval, version: 1.0.0, path: contracts/guardrails/v1/hitl-approval.schema.json}
+    - {name: guardrails.policy-decision, version: 1.0.0, path: contracts/guardrails/v1/policy-decision.schema.json}
+    - {name: guardrails.tool-authorization, version: 1.0.0, path: contracts/guardrails/v1/tool-authorization.schema.json}
+    - {name: guardrails.untrusted-content, version: 1.0.0, path: contracts/guardrails/v1/untrusted-content.schema.json}
+    - {name: guardrails.verdict, version: 1.0.0, path: contracts/guardrails/v1/verdict.schema.json}
+    - {name: harness.agent-descriptor, version: 1.0.0, path: contracts/harness/v1/agent-descriptor.schema.json}
+    - {name: harness.agent-lifecycle-event, version: 1.0.0, path: contracts/harness/v1/agent-lifecycle-event.schema.json}
+    - {name: harness.context-envelope, version: 1.0.0, path: contracts/harness/v1/context-envelope.schema.json}
+    - {name: harness.evaluation-hook, version: 1.0.0, path: contracts/harness/v1/evaluation-hook.schema.json}
+    - {name: harness.execution-policy, version: 1.0.0, path: contracts/harness/v1/execution-policy.schema.json}
+    - {name: harness.memory-record, version: 1.0.0, path: contracts/harness/v1/memory-record.schema.json}
+    - {name: harness.model-route, version: 1.0.0, path: contracts/harness/v1/model-route.schema.json}
+    - {name: harness.state-checkpoint, version: 1.0.0, path: contracts/harness/v1/state-checkpoint.schema.json}
+    - {name: harness.tool-descriptor, version: 1.0.0, path: contracts/harness/v1/tool-descriptor.schema.json}
+    - {name: harness.trace-span, version: 1.0.0, path: contracts/harness/v1/trace-span.schema.json}
+  consumes: []
+capabilities:
+  - core.registry
+  - core.discovery
+  - core.lifecycle
+  - core.contracts
+  - core.health
+  - core.correlation
+  - core.archcheck
+events:
+  publishes: []
+  subscribes: []

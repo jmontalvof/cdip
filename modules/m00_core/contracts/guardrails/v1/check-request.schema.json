@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.check-request/1.0.0",
+  "title": "Guardrail Check Request",
+  "description": "Request to evaluate an input, an execution step (tool call) or an output.",
+  "x-cdip-contract": {
+    "name": "guardrails.check-request",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "stage": {
+      "enum": [
+        "input",
+        "execution",
+        "output"
+      ]
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "content": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "$ref": "cdip://contracts/guardrails.untrusted-content/1.0.0"
+      }
+    },
+    "user_input": {
+      "type": "string",
+      "maxLength": 100000
+    },
+    "tool_call": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tool_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+        },
+        "arguments_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "tool_id",
+        "arguments_sha256"
+      ]
+    },
+    "output_text": {
+      "type": "string",
+      "maxLength": 200000
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "$ref": "cdip://contracts/guardrails.citation-reference/1.0.0"
+      }
+    }
+  },
+  "required": [
+    "request_id",
+    "context",
+    "stage"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "execution"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "tool_call",
+          "agent_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "output"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "output_text"
+        ]
+      }
+    }
+  ]
+}

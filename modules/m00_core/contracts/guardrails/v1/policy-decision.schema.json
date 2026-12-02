@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/guardrails.policy-decision/1.0.0",
+  "title": "Policy Decision (Policy Engine)",
+  "description": "Deterministic authorization decision. Absence of a matching policy means deny.",
+  "x-cdip-contract": {
+    "name": "guardrails.policy-decision",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M10"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "decision_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "context": {
+      "$ref": "cdip://contracts/core.execution-context/1.0.0"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "user",
+            "agent",
+            "module"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "resource": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "decision": {
+      "enum": [
+        "allow",
+        "deny",
+        "require_approval"
+      ]
+    },
+    "matched_policy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "evaluated_by": {
+      "const": "deterministic"
+    },
+    "decided_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 20,
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "decision_id",
+    "context",
+    "subject",
+    "action",
+    "resource",
+    "decision",
+    "matched_policy",
+    "policy_version",
+    "evaluated_by",
+    "decided_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "matched_policy": {
+            "const": null
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "const": "deny"
+          }
+        }
+      }
+    }
+  ]
+}

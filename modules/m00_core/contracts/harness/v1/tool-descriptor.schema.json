@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/harness.tool-descriptor/1.0.0",
+  "title": "Tool Descriptor (Tool Registry)",
+  "description": "Registry entry for a tool. Tools with side effects other than none/read require approval and a sandbox profile.",
+  "x-cdip-contract": {
+    "name": "harness.tool-descriptor",
+    "version": "1.0.0",
+    "owner": "M00",
+    "status": "stable",
+    "intended_provider": "M09"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tool_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "owner_module": {
+      "type": "string",
+      "pattern": "^M[0-9]{2}$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "input_contract": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@(\\^|~)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(\\.(0|[1-9]\\d*))?$"
+    },
+    "output_contract": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@(\\^|~)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(\\.(0|[1-9]\\d*))?$"
+    },
+    "side_effects": {
+      "enum": [
+        "none",
+        "read",
+        "write",
+        "external",
+        "delete"
+      ]
+    },
+    "data_classification_max": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "requires_approval": {
+      "type": "boolean"
+    },
+    "idempotent": {
+      "type": "boolean"
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600000
+    },
+    "sandbox_profile": {
+      "enum": [
+        "none",
+        "no-network-ro",
+        "allowlist-network",
+        "isolated-container"
+      ]
+    }
+  },
+  "required": [
+    "tool_id",
+    "name",
+    "version",
+    "owner_module",
+    "input_contract",
+    "output_contract",
+    "side_effects",
+    "data_classification_max",
+    "requires_approval",
+    "idempotent",
+    "timeout_ms",
+    "sandbox_profile"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "side_effects": {
+            "enum": [
+              "write",
+              "external",
+              "delete"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "requires_approval": {
+            "const": true
+          },
+          "sandbox_profile": {
+            "not": {
+              "const": "none"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

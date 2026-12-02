@@ -1,0 +1,12 @@
+{
+  "module_id": "M03",
+  "version": "0.1.0",
+  "status": "healthy",
+  "checked_at": "2026-12-02T21:00:00Z",
+  "checks": [
+    {
+      "name": "postgres",
+      "status": "ok"
+    }
+  ]
+}
