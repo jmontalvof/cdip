@@ -29,9 +29,9 @@ Totales en la referencia: **86 contenedores, 40 redes y 70 volúmenes ajenos.**
 | Tipo | Valor |
 |---|---|
 | Proyecto Compose | `cdip` |
-| Contenedores, redes y volúmenes | prefijo `cdip-` (fase 0: `cdip-core` y `cdip-net`) |
-| Imágenes | `cdip-*` (fase 0: `cdip-core:0.1.0`) |
-| Puertos host | `127.0.0.1:17000–17099` (libres en la auditoría) |
+| Contenedores, redes y volúmenes | prefijo `cdip-` (fase 1: `cdip-core`, `cdip-m01`, `cdip-net`; efímeros de prueba `cdip-m01-npm`, `cdip-m01-e2e-*`) |
+| Imágenes | `cdip-core:0.1.0`, `cdip-m01:0.1.0`, `cdip-m01-e2e:0.1.0` (pruebas); imágenes base descargadas: `node:24-slim` (ya existía), `mcr.microsoft.com/playwright/python:v1.65.3-noble`. Las imágenes Playwright `v1.49.1` y `<none>` preexistentes son ajenas y no se tocan |
+| Puertos host | `127.0.0.1:17000–17099` (en uso: 17000 M00, 17001 M01) |
 | Directorio | `/opt/cdip` |
 
 ## Controles
@@ -39,10 +39,11 @@ Totales en la referencia: **86 contenedores, 40 redes y 70 volúmenes ajenos.**
 1. **Estáticos** (`tests/platform/test_protected_resources.py`): nombres `cdip-*`, puertos en loopback dentro del rango,
    sin redes o volúmenes externos, sin `docker.sock`, sin red `host`, sin comandos destructivos globales en
    el repositorio y sin rutas de otros proyectos.
-2. **En tiempo de ejecución** (`scripts/protected_resources_check.sh`): instantánea de solo lectura de los contenedores
+2. **Instantáneas persistentes** en `reports/local/snapshots/` (fuera de Git) antes y después de cada fase.
+3. **En tiempo de ejecución** (`scripts/protected_resources_check.sh`): instantánea de solo lectura de los contenedores
    ajenos (nombre, id, estado, `StartedAt`, `RestartCount`), redes y volúmenes, y comparación posterior.
    Detecta cualquier parada, reinicio, recreación o borrado.
-3. **Configuración** (`assert_owned_resource_name`): rechaza nombres con prefijos ajenos
+4. **Configuración** (`assert_owned_resource_name`): rechaza nombres con prefijos ajenos
    (`aris`, `cdr`, `cop`, `ccd`, `langfuse`, `jenkins`, `open-webui`, `mcp-`, `langserver`).
 
 ## Servicios ajenos que NO deben reutilizarse sin autorización

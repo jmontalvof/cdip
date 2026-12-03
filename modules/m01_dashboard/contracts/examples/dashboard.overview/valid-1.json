@@ -1,0 +1,228 @@
+{
+  "platform": {
+    "name": "Cognitive Document Intelligence Platform",
+    "acronym": "CDIP"
+  },
+  "generated_at": "2026-12-02T23:00:00Z",
+  "correlation_id": "corr-0000001",
+  "core": {
+    "reachable": true,
+    "status": "ok",
+    "latency_ms": 3.2,
+    "error": null
+  },
+  "registration": {
+    "status": "rejected",
+    "detail": "M01 is planned",
+    "checked_at": null
+  },
+  "modules": [
+    {
+      "id": "M00",
+      "name": "Module 0",
+      "slug": "m0",
+      "catalog_status": "implemented",
+      "registered": true,
+      "state": "running",
+      "health": "ok",
+      "visual_status": "HEALTHY",
+      "detail": "core ok"
+    },
+    {
+      "id": "M01",
+      "name": "Module 1",
+      "slug": "m1",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M02",
+      "name": "Module 2",
+      "slug": "m2",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M03",
+      "name": "Module 3",
+      "slug": "m3",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M04",
+      "name": "Module 4",
+      "slug": "m4",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M05",
+      "name": "Module 5",
+      "slug": "m5",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M06",
+      "name": "Module 6",
+      "slug": "m6",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M07",
+      "name": "Module 7",
+      "slug": "m7",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M08",
+      "name": "Module 8",
+      "slug": "m8",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M09",
+      "name": "Module 9",
+      "slug": "m9",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M10",
+      "name": "Module 10",
+      "slug": "m10",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M11",
+      "name": "Module 11",
+      "slug": "m11",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M12",
+      "name": "Module 12",
+      "slug": "m12",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M13",
+      "name": "Module 13",
+      "slug": "m13",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M14",
+      "name": "Module 14",
+      "slug": "m14",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M15",
+      "name": "Module 15",
+      "slug": "m15",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    },
+    {
+      "id": "M16",
+      "name": "Module 16",
+      "slug": "m16",
+      "catalog_status": "planned",
+      "registered": false,
+      "state": null,
+      "health": null,
+      "visual_status": "NOT_IMPLEMENTED",
+      "detail": "pending implementation"
+    }
+  ],
+  "indicators": [
+    {
+      "key": "documents_stored",
+      "label": "Documentos almacenados",
+      "category": "documental",
+      "provider_module": "M03",
+      "status": "NOT_IMPLEMENTED",
+      "value": null,
+      "unit": null,
+      "source": "M03 (no implementado)"
+    }
+  ],
+  "safety": null,
+  "services": null,
+  "resources": {},
+  "refresh": {
+    "min_s": 1,
+    "max_s": 10,
+    "default_s": 5
+  }
+}

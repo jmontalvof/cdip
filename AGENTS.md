@@ -5,7 +5,7 @@ Sobre los agentes que **forman parte** de la plataforma, ver [AGENT_HARNESS.md](
 
 ## Alcance y autorización
 
-- Fase actual: **solo M00 — Core**. No implementar M01–M16 sin autorización expresa.
+- Fase actual: **M01 — Dashboard** (M00 cerrado). No implementar M02–M16 sin autorización expresa.
 - Rama de trabajo: `develop`. **No hacer commit ni push** sin presentar evidencias de validación y recibir autorización.
 - No simular módulos como operativos. Un módulo no implementado debe aparecer como `planned` o `not_deployed`.
 

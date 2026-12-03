@@ -6,7 +6,7 @@ El Core rechaza el registro de cualquier módulo cuyo estado en el catálogo no 
 | ID | Módulo | Slug | Namespace reservado | Estado | Responsabilidad prevista |
 |---|---|---|---|---|---|
 | M00 | Core | `core` | `core.*` | **implemented** | Registro, descubrimiento, ciclo de vida, contratos, salud, correlación, validación de arquitectura |
-| M01 | Dashboard | `dashboard` | `dashboard.*` | planned | UI de estado de la plataforma (consume la API de M00 y M12) |
+| M01 | Dashboard | `dashboard` | `dashboard.*` | **implemented** (CR-0001) | UI de estado de la plataforma (consume la API de M00; M12 en el futuro) |
 | M02 | Cognitive Assistant | `cognitive-assistant` | `assistant.*` | planned | Asistente conversacional, adjuntar uno o varios PDF |
 | M03 | Document Repository | `document-repository` | `documents.*` | planned | Almacenamiento permanente de originales, versionado e integridad (sha256) |
 | M04 | Document Intelligence | `document-intelligence` | `docintel.*` | planned | Extracción de texto, tablas y layout, OCR |

@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/dashboard.overview/1.0.0",
+  "title": "Dashboard Overview",
+  "description": "Snapshot rendered by the CDIP dashboard. Built ONLY from M00 contracts/API; indicators without an authorised source carry value null.",
+  "x-cdip-contract": {
+    "name": "dashboard.overview",
+    "version": "1.0.0",
+    "owner": "M01",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "Cognitive Document Intelligence Platform"
+        },
+        "acronym": {
+          "const": "CDIP"
+        }
+      },
+      "required": [
+        "name",
+        "acronym"
+      ]
+    },
+    "generated_at": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 40
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "core": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reachable": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "degraded",
+            "down",
+            "unreachable"
+          ]
+        },
+        "latency_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "reachable",
+        "status",
+        "latency_ms",
+        "error"
+      ]
+    },
+    "registration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "registered",
+            "pending",
+            "rejected",
+            "disabled",
+            "core_unreachable"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "checked_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "detail"
+      ]
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 17,
+      "maxItems": 17,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^M[0-9]{2}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "catalog_status": {
+            "enum": [
+              "implemented",
+              "planned",
+              "unknown"
+            ]
+          },
+          "registered": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "health": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visual_status": {
+            "enum": [
+              "HEALTHY",
+              "PROCESSING",
+              "DEGRADED",
+              "ERROR",
+              "NOT_IMPLEMENTED",
+              "UNKNOWN"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "catalog_status",
+          "registered",
+          "state",
+          "health",
+          "visual_status",
+          "detail"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "catalog_status": {
+                  "const": "planned"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "visual_status": {
+                  "enum": [
+                    "NOT_IMPLEMENTED",
+                    "UNKNOWN"
+                  ]
+                },
+                "registered": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "indicators": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,40}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "category": {
+            "enum": [
+              "documental",
+              "vectorial",
+              "cognitivo",
+              "seguridad",
+              "servicios",
+              "recursos"
+            ]
+          },
+          "provider_module": {
+            "type": "string",
+            "pattern": "^M[0-9]{2}$"
+          },
+          "status": {
+            "enum": [
+              "AVAILABLE",
+              "NOT_IMPLEMENTED",
+              "UNAVAILABLE"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "category",
+          "provider_module",
+          "status",
+          "value",
+          "source"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "NOT_IMPLEMENTED",
+                    "UNAVAILABLE"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "const": null
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "safety": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "services": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "resources": {
+      "type": "object"
+    },
+    "refresh": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_s": {
+          "const": 1
+        },
+        "max_s": {
+          "const": 10
+        },
+        "default_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "min_s",
+        "max_s",
+        "default_s"
+      ]
+    }
+  },
+  "required": [
+    "platform",
+    "generated_at",
+    "core",
+    "registration",
+    "modules",
+    "indicators",
+    "safety",
+    "services",
+    "resources",
+    "refresh"
+  ]
+}

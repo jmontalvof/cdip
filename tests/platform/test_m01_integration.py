@@ -1,0 +1,147 @@
+"""M01 <-> real M00 integration over HTTP (both apps served by uvicorn on ephemeral loopback ports).
+
+Platform tests may load both modules; the modules themselves never import each other.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import shutil
+import socket
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+import uvicorn
+import yaml
+from jsonschema import Draft202012Validator
+
+from cdip_core.app import create_app as create_core
+from cdip_core.config import CoreSettings
+from cdip_dashboard.app import create_app as create_dashboard
+from cdip_dashboard.config import DashboardSettings
+
+REPO = Path(__file__).resolve().parents[2]
+CORE_DIR = REPO / "modules" / "m00_core"
+M01_DIR = REPO / "modules" / "m01_dashboard"
+OVERVIEW_SCHEMA = json.loads((M01_DIR / "contracts/dashboard/v1/overview.schema.json").read_text())
+TOKEN = secrets.token_urlsafe(32)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Served:
+    def __init__(self, app, port: int):
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", lifespan="on"))
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+        self.url = f"http://127.0.0.1:{port}"
+
+    def __enter__(self):
+        self.thread.start()
+        deadline = time.time() + 10
+        while not self.server.started and time.time() < deadline:
+            time.sleep(0.05)
+        assert self.server.started
+        return self
+
+    def __exit__(self, *exc):
+        self.server.should_exit = True
+        self.thread.join(timeout=10)
+
+
+@pytest.fixture
+def static_dir(tmp_path: Path) -> Path:
+    d = tmp_path / "dist"
+    d.mkdir()
+    (d / "index.html").write_text("<!doctype html><title>CDIP</title>")
+    return d
+
+
+def core_settings(tmp_path: Path, m01_status: str, core_port: int) -> CoreSettings:
+    catalog = yaml.safe_load((CORE_DIR / "config/module_catalog.yaml").read_text())
+    for m in catalog["modules"]:
+        if m["id"] == "M01":
+            m["status"] = m01_status
+    (tmp_path / "catalog.yaml").write_text(yaml.safe_dump(catalog))
+    modules = tmp_path / "modules"
+    modules.mkdir()
+    shutil.copytree(CORE_DIR, modules / "m00_core", ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    return CoreSettings(environment="test", modules_dir=modules, core_dir=CORE_DIR, catalog_file=tmp_path / "catalog.yaml",
+                        registration_token=TOKEN, probe_allowed_hosts=("127.0.0.1",), health_cache_ttl_s=0,
+                        port=core_port, log_level="ERROR")
+
+
+def dashboard_settings(core_url: str, m01_port: int, static_dir: Path) -> DashboardSettings:
+    return DashboardSettings(environment="test", core_url=core_url, public_base_url=f"http://127.0.0.1:{m01_port}",
+                             self_register=True, registration_token=TOKEN, registration_interval_s=1,
+                             static_dir=static_dir, cache_ttl_s=0, log_level="ERROR")
+
+
+def wait_for(predicate, timeout=10.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.2)
+    raise AssertionError("condition not met in time")
+
+
+def test_m01_registers_in_real_m00_and_becomes_healthy(tmp_path, static_dir):
+    core_port, m01_port = free_port(), free_port()
+    with Served(create_core(core_settings(tmp_path, "implemented", core_port)), core_port) as core, \
+         Served(create_dashboard(dashboard_settings(core.url, m01_port, static_dir)), m01_port) as m01:
+        wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M01").status_code == 200)
+        record = httpx.get(f"{core.url}/api/v1/modules/M01").json()
+        assert record["source"] == "self-registration" and record["issues"] == []
+        assert record["manifest"]["package"] == "cdip_dashboard"
+        contracts = {c["name"]: c["owner"] for c in httpx.get(f"{core.url}/api/v1/contracts").json()["contracts"]}
+        assert contracts["dashboard.overview"] == "M01" and contracts["dashboard.event"] == "M01"
+        # M00 probes M01's readiness (core.health-report) and promotes it to running.
+        def m01_healthy():
+            ov = httpx.get(f"{m01.url}/api/v1/overview", timeout=10).json()
+            return ov if next(m for m in ov["modules"] if m["id"] == "M01")["visual_status"] == "HEALTHY" else None
+        ov = wait_for(m01_healthy, timeout=15)
+        assert list(Draft202012Validator(OVERVIEW_SCHEMA).iter_errors(ov)) == []
+        status = {m["id"]: m["visual_status"] for m in ov["modules"]}
+        assert status["M00"] == "HEALTHY" and status["M01"] == "HEALTHY"
+        assert {status[f"M{i:02d}"] for i in range(2, 17)} == {"NOT_IMPLEMENTED"}
+        assert httpx.get(f"{core.url}/api/v1/modules/M01").json()["state"] == "running"
+        assert ov["registration"]["status"] == "registered"
+        assert httpx.get(f"{core.url}/api/v1/integration/safety").json()["mode"] == "fail_closed"
+
+
+def test_planned_m01_is_rejected_and_shown_not_implemented(tmp_path, static_dir):
+    core_port, m01_port = free_port(), free_port()
+    with Served(create_core(core_settings(tmp_path, "planned", core_port)), core_port) as core, \
+         Served(create_dashboard(dashboard_settings(core.url, m01_port, static_dir)), m01_port) as m01:
+        ov = wait_for(lambda: (o := httpx.get(f"{m01.url}/api/v1/overview").json())["registration"]["status"] == "rejected" and o)
+        assert "planned" in ov["registration"]["detail"]
+        assert next(m for m in ov["modules"] if m["id"] == "M01")["visual_status"] == "NOT_IMPLEMENTED"
+        assert httpx.get(f"{core.url}/api/v1/modules/M01").status_code == 404
+
+
+def test_m01_isolated_from_m00_failure_and_reregisters_after_restart(tmp_path, static_dir):
+    core_port, m01_port = free_port(), free_port()
+    settings = core_settings(tmp_path, "implemented", core_port)
+    with Served(create_dashboard(dashboard_settings(f"http://127.0.0.1:{core_port}", m01_port, static_dir)), m01_port) as m01:
+        # M00 not started yet: M01 is alive and honest.
+        ov = httpx.get(f"{m01.url}/api/v1/overview").json()
+        assert ov["core"]["reachable"] is False
+        assert {m["visual_status"] for m in ov["modules"]} <= {"ERROR", "UNKNOWN"}
+        assert httpx.get(f"{m01.url}/health/live").status_code == 200
+        for _ in range(2):  # start M00, stop it, start a fresh one (empty in-memory registry)
+            with Served(create_core(settings), core_port) as core:
+                wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M01").status_code == 200, timeout=15)
+                assert httpx.get(f"{m01.url}/api/v1/overview").json()["core"]["reachable"] is True
+            ov = httpx.get(f"{m01.url}/api/v1/overview").json()
+            assert ov["core"]["reachable"] is False and httpx.get(f"{m01.url}/health/live").status_code == 200
+        types = {e["type"] for e in httpx.get(f"{m01.url}/api/v1/events?limit=500").json()["events"]}
+        assert {"core.unreachable", "core.reachable", "dashboard.registration"} <= types

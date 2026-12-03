@@ -3,6 +3,10 @@
 # no external networks/volumes, no docker.sock, no host networking, explicit limits.
 name: cdip
 
+# Independent per-module Compose files.
+include:
+  - modules/m01_dashboard/compose.yaml
+
 services:
   cdip-core:
     build:
@@ -17,8 +21,11 @@ services:
       CDIP_CORE_ALLOW_NON_LOOPBACK_BIND: "true"
       CDIP_CORE_PORT: "8000"
       CDIP_CORE_LOG_LEVEL: INFO
-      # Write endpoints (self-registration, lifecycle) stay DISABLED until a token is provided
-      # through a Docker secret file: CDIP_CORE_REGISTRATION_TOKEN_FILE=/run/secrets/<file>.
+      # Write endpoints (self-registration, lifecycle) are enabled only through this Docker secret
+      # (never committed: ./secrets is git-ignored, directory mode 700).
+      CDIP_CORE_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+    secrets:
+      - cdip_registration_token
     ports:
       - "127.0.0.1:17000:8000"
     networks:
@@ -47,3 +54,7 @@ networks:
   cdip-net:
     name: cdip-net
     driver: bridge
+
+secrets:
+  cdip_registration_token:
+    file: ./secrets/cdip_registration_token

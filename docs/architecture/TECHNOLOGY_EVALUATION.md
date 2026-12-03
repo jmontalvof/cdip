@@ -1,6 +1,7 @@
 # Evaluación de alternativas con licencia permisiva
 
-Fecha: 2026-12-02. Estado: **evaluación**. Nada de lo descrito está instalado ni desplegado.
+Fecha: 2026-12-02. Estado: **DP-001 a DP-004 aprobadas el 2026-12-03, condicionadas a validar compatibilidad y licencia exacta
+al implementarlas**. Nada de lo descrito está instalado ni desplegado.
 Criterio prioritario: licencias permisivas (MIT, BSD o Apache-2.0) compatibles con una futura explotación
 empresarial y comercial de CDIP, incluida la distribución y la oferta como servicio (SaaS).
 
@@ -103,7 +104,7 @@ No incluye modelos (Ollama, BGE-M3 y Docling, que siguen siendo el componente do
 
 | Decisión | Recomendación | Estado |
 |---|---|---|
-| DP-001 PDF | pypdf + pdfplumber (+ Tesseract; Docling opcional) | Pendiente de aprobación |
-| DP-002 Objetos | SeaweedFS (o almacenamiento por contenido en volumen propio en la primera iteración de M03) | Pendiente de aprobación |
-| DP-003 Caché y colas | Valkey | Pendiente de aprobación |
-| DP-004 Grafo | PostgreSQL + Apache AGE | Pendiente de aprobación (sujeto a benchmark en M08) |
+| DP-001 PDF | pypdf + pdfplumber (+ Tesseract; Docling opcional) | Aprobada (condicionada) |
+| DP-002 Objetos | SeaweedFS (o almacenamiento por contenido en volumen propio en la primera iteración de M03) | Aprobada (condicionada) |
+| DP-003 Caché y colas | Valkey | Aprobada (condicionada) |
+| DP-004 Grafo | PostgreSQL + Apache AGE | Aprobada (condicionada; benchmark en M08) |

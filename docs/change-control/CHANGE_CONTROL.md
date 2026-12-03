@@ -4,7 +4,15 @@
 
 | Módulo | Estado | Baseline | Change Request de cierre |
 |---|---|---|---|
-| M00 — Core | **CERRADO / CONGELADO** | `m00_baseline.lock.json` | [CR-0000](CR-0000-M00-BASELINE.md) |
+| M00 — Core | **CERRADO / CONGELADO** | `m00_baseline.lock.json` (re-firmado bajo CR-0001) | [CR-0000](CR-0000-M00-BASELINE.md) |
+
+## Registro de Change Requests
+
+| CR | Alcance | Estado | Ficheros protegidos afectados |
+|---|---|---|---|
+| [CR-0000](CR-0000-M00-BASELINE.md) | Cierre y baseline de M00 | Aprobado · aplicado | 117 (alta) |
+| [CR-0001](CR-0001-M01-CATALOG-STATUS.md) | M01 `planned` → `implemented` en el catálogo | Aprobado · aplicado | `module_catalog.yaml` |
+| [CR-0002](CR-0002-M00-PHASE-TESTS.md) | 3 aserciones de fase en pruebas de M00 | Aprobado · aplicado (conjuntamente con CR-0001) | `test_discovery.py`, `test_registry.py`, `test_security_and_regression.py` |
 
 ## Política
 

@@ -32,6 +32,18 @@
 | Cabeceras HTTP | `X-Content-Type-Options: nosniff` y `Cache-Control: no-store` | middleware |
 | `/docs` en prod | Deshabilitado si `environment=prod` | `test_docs_disabled_in_prod` |
 
+## 2bis. Controles añadidos en la fase M01
+
+| Control | Implementación | Prueba |
+|---|---|---|
+| Escrituras de M00 habilitadas solo con secreto | `CDIP_CORE_REGISTRATION_TOKEN_FILE` → secreto Docker `secrets/cdip_registration_token` (fuera de Git, directorio 700), compartido solo con `cdip-m01` | `test_secrets_come_from_ignored_local_files` |
+| M01 de solo lectura | Solo GET; cualquier otro método → 405; sin carga documental ni agentes | `test_read_only_api`, E2E `assistant` |
+| CSP estricta | `script-src 'self'`, sin orígenes externos, `frame-ancestors 'none'` | `test_security_headers_and_no_cache`, E2E (0 peticiones a orígenes ajenos) |
+| Anti-SSRF en M01 | `core_url` y `public_base_url` limitados a `cdip-*` o loopback | `test_invalid_configuration_rejected` |
+| Path traversal en estáticos | Resolución confinada a `frontend/dist` | `test_static_serving_blocks_traversal` |
+| Exposición | Solo `127.0.0.1:17000-17001`; acceso remoto por túnel SSH | `test_every_service_is_hardened_and_cdip_owned` |
+| Guardrails y Harness | Se mantienen en `fail_closed` | E2E `safety-mode = FAIL_CLOSED` |
+
 ## 3. Riesgos conocidos y pendientes
 
 - **Sin IAM todavía (M14).** El token de registro es un secreto compartido para la máquina, no identidad de usuario.

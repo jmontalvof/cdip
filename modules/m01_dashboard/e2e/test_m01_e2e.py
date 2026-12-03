@@ -1,0 +1,257 @@
+"""M01 end-to-end tests (Playwright, Chromium) against the DEPLOYED containers.
+
+Run only through scripts/m01_e2e.sh (ephemeral container on cdip-net). Phases (E2E_PHASE):
+  planned    — M01 still 'planned' in M00's catalog (before CR-0001)
+  registered — after CR-0001: M01 registered and healthy in M00
+  outage     — cdip-core deliberately stopped: M01 must stay up and show M00 as ERROR
+Every assertion about state compares the UI with the real API; nothing is hard-coded.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Page, expect, sync_playwright
+
+BASE = os.environ.get("E2E_BASE_URL", "http://cdip-m01:8000")
+PHASE = os.environ.get("E2E_PHASE", "planned")
+OUT = Path(os.environ.get("E2E_OUT", "/out"))
+ALLOWED_ORIGIN = re.match(r"https?://[^/]+", BASE).group(0)
+
+
+@pytest.fixture(scope="session")
+def browser():
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def page(browser):
+    ctx = browser.new_context(viewport={"width": 1680, "height": 1050}, device_scale_factor=1)
+    pg = ctx.new_page()
+    pg.errors, pg.foreign = [], []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.on("console", lambda m: m.type == "error" and pg.errors.append(m.text))
+    pg.on("request", lambda r: not r.url.startswith(ALLOWED_ORIGIN) and not r.url.startswith("data:") and pg.foreign.append(r.url))
+    pg.goto(BASE + "/#/")
+    expect(pg.get_by_test_id("module-graph")).to_be_visible(timeout=15000)
+    yield pg
+    ctx.close()
+
+
+def api(page: Page, path: str):
+    return page.request.get(BASE + path).json()
+
+
+def shot(page: Page, name: str, full: bool = True):
+    OUT.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(OUT / f"{PHASE}-{name}.png"), full_page=full)
+
+
+# ---------------------------------------------------------------- shell
+def test_brand_and_no_foreign_requests(page: Page):
+    expect(page).to_have_title(re.compile("Cognitive Document Intelligence Platform"))
+    expect(page.get_by_test_id("brand-name")).to_have_text("Cognitive Document Intelligence Platform")
+    expect(page.get_by_test_id("brand-acronym")).to_have_text("CDIP")
+    page.wait_for_timeout(1500)
+    assert page.foreign == [], f"requests to non-CDIP origins: {page.foreign}"
+    assert [e for e in page.errors if "Failed to load resource" not in e] == []
+    headers = page.request.get(BASE + "/").headers
+    assert "script-src 'self'" in headers["content-security-policy"]
+    shot(page, "dashboard-tech")
+
+
+def test_graph_has_17_nodes_matching_real_states(page: Page):
+    page.wait_for_timeout(1200)
+    ov = api(page, "/api/v1/overview")
+    nodes = page.locator("[data-node]")
+    expect(nodes).to_have_count(17)
+    assert page.locator('[data-node="M00"]').count() == 1
+    ui = {n.get_attribute("data-node"): n.get_attribute("data-status") for n in nodes.all()}
+    assert ui == {m["id"]: m["visual_status"] for m in ov["modules"]}
+    assert page.locator("[data-node] circle.node-circle").count() == 17
+
+
+def test_indicators_never_invent_values(page: Page):
+    ov = api(page, "/api/v1/overview")
+    for ind in ov["indicators"]:
+        card = page.get_by_test_id(f"indicator-{ind['key']}")
+        expect(card).to_have_attribute("data-status", ind["status"])
+        value = page.get_by_test_id(f"indicator-value-{ind['key']}")
+        if ind["status"] == "AVAILABLE":
+            expect(value).to_be_visible()
+        else:
+            expect(value).to_have_count(0)
+            expect(card).to_contain_text(ind["status"])
+    keys = {i["key"] for i in ov["indicators"]}
+    assert {"documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total", "active_agents",
+            "guardrails", "harness", "ai_evals", "services_status"} <= keys
+
+
+def test_themes_switch_and_persist(page: Page):
+    colors = {}
+    for theme in ("light", "dark", "tech"):
+        page.get_by_test_id(f"theme-{theme}").click()
+        expect(page.locator("html")).to_have_attribute("data-theme", theme)
+        colors[theme] = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        if theme != "tech":
+            shot(page, f"dashboard-{theme}")
+    assert len(set(colors.values())) == 3, colors
+    page.get_by_test_id("theme-dark").click()
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.get_by_test_id("theme-tech").click()
+
+
+def test_sidebar_navigation_and_module_detail(page: Page):
+    sidebar = page.get_by_test_id("sidebar")
+    expect(page.locator('[data-testid^="nav-M"]')).to_have_count(17)
+    ov = api(page, "/api/v1/overview")
+    target = ov["modules"][5]  # M05: planned; UNKNOWN when M00 is unreachable
+    page.get_by_test_id(f"nav-{target['id']}").click()
+    expect(page.get_by_test_id("module-detail")).to_have_attribute("data-module", target["id"])
+    expected = {"NOT_IMPLEMENTED": "NOT_IMPLEMENTED", "UNKNOWN": "Sin datos"}[target["visual_status"]]
+    expect(page.get_by_test_id("detail-status")).to_have_text(expected)
+    if target["visual_status"] == "NOT_IMPLEMENTED":
+        expect(page.get_by_test_id("not-implemented-note")).to_be_visible()
+    if ov["core"]["reachable"]:
+        page.get_by_test_id("nav-M00").click()
+        expect(page.get_by_test_id("lifecycle-history").locator("li").first).to_be_visible()
+        shot(page, "module-detail-M00")
+    page.get_by_test_id("nav-dashboard").click()
+    expect(page.get_by_test_id("module-graph")).to_be_visible()
+    page.get_by_test_id("toggle-sidebar").click()
+    expect(sidebar).to_have_attribute("data-open", "false")
+    page.get_by_test_id("toggle-sidebar").click()
+    expect(sidebar).to_have_attribute("data-open", "true")
+
+
+def test_graph_zoom_pan_and_fullscreen(page: Page):
+    svg = page.locator("svg.graph-svg")
+    level = page.get_by_test_id("zoom-level")
+    expect(level).to_have_text("100%")
+    page.get_by_test_id("zoom-in").click()
+    expect(level).to_have_text("120%")
+    page.get_by_test_id("zoom-out").click()
+    page.get_by_test_id("zoom-out").click()
+    expect(level).to_have_text("83%")
+    page.get_by_test_id("zoom-reset").click()
+    expect(level).to_have_text("100%")
+    box = svg.bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.3)
+    page.mouse.wheel(0, -300)
+    expect(level).not_to_have_text("100%")
+    page.get_by_test_id("zoom-reset").click()
+    tx0 = float(svg.get_attribute("data-tx"))
+    page.mouse.move(box["x"] + 40, box["y"] + 40)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 160, box["y"] + 110, steps=8)
+    page.mouse.up()
+    assert float(svg.get_attribute("data-tx")) > tx0 + 20
+    svg.focus()
+    page.keyboard.press("0")
+    expect(level).to_have_text("100%")
+    page.keyboard.press("+")
+    expect(level).to_have_text("120%")
+    page.keyboard.press("0")
+    page.get_by_test_id("fullscreen").click()
+    expect(page.get_by_test_id("module-graph")).to_have_attribute("data-fullscreen", "true")
+    page.wait_for_timeout(400)
+    shot(page, "graph-fullscreen", full=False)
+    page.get_by_test_id("fullscreen").click()
+    expect(page.get_by_test_id("module-graph")).to_have_attribute("data-fullscreen", "false")
+
+
+def test_auto_refresh_interval_is_configurable_1_to_10s(page: Page):
+    app = page.get_by_test_id("app")
+    options = page.get_by_test_id("refresh-select").locator("option").all_inner_texts()
+    assert options == [f"{s} s" for s in range(1, 11)]
+    calls = []
+    page.on("request", lambda r: "/api/v1/overview" in r.url and calls.append(time.monotonic()))
+    page.get_by_test_id("refresh-select").select_option("1")
+    expect(app).to_have_attribute("data-refresh", "1")
+    calls.clear()
+    page.wait_for_timeout(5200)
+    fast = len(calls)
+    page.get_by_test_id("refresh-select").select_option("10")
+    expect(app).to_have_attribute("data-refresh", "10")
+    calls.clear()
+    page.wait_for_timeout(5200)
+    slow = len(calls)
+    page.get_by_test_id("pause").click()
+    expect(app).to_have_attribute("data-paused", "true")
+    calls.clear()
+    page.wait_for_timeout(2500)
+    paused = len(calls)
+    page.get_by_test_id("pause").click()
+    page.get_by_test_id("refresh-select").select_option("5")
+    assert 4 <= fast <= 7, f"1 s interval produced {fast} refreshes in 5.2 s"
+    assert slow <= 1, f"10 s interval produced {slow} refreshes in 5.2 s"
+    assert paused == 0
+    page.reload()
+    expect(page.get_by_test_id("refresh-select")).to_have_value("5")
+
+
+def test_events_panel_and_module_table(page: Page):
+    panel = page.get_by_test_id("events-panel")
+    if panel.get_attribute("data-open") != "true":
+        page.get_by_test_id("events-toggle").click()
+    expect(panel).to_have_attribute("data-open", "true")
+    expect(page.get_by_test_id("event").first).to_be_visible(timeout=10000)
+    expect(page.get_by_test_id("events-module-table").locator("tbody tr")).to_have_count(17)
+    shot(page, "events-panel")
+    page.get_by_test_id("events-toggle").click()
+    expect(panel).to_have_attribute("data-open", "false")
+
+
+def test_assistant_is_prepared_but_not_implemented(page: Page):
+    page.get_by_test_id("assistant-open").click()
+    drawer = page.get_by_test_id("assistant-drawer")
+    expect(drawer).to_contain_text("NOT_IMPLEMENTED")
+    assert drawer.locator("input, textarea, form, [type=file]").count() == 0
+    shot(page, "assistant-drawer", full=False)
+    page.get_by_test_id("assistant-close").click()
+    expect(drawer).to_have_count(0)
+
+
+# ---------------------------------------------------------------- phase-specific real states
+@pytest.mark.skipif(PHASE != "planned", reason="phase planned only")
+def test_phase_planned(page: Page):
+    ov = api(page, "/api/v1/overview")
+    assert ov["core"]["reachable"] and ov["registration"]["status"] == "rejected"
+    expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "HEALTHY")
+    expect(page.locator('[data-node="M01"]')).to_have_attribute("data-status", "NOT_IMPLEMENTED")
+    expect(page.get_by_test_id("safety-mode")).to_have_text("FAIL_CLOSED")
+
+
+@pytest.mark.skipif(PHASE != "registered", reason="phase registered only")
+def test_phase_registered(page: Page):
+    ov = api(page, "/api/v1/overview")
+    assert ov["registration"]["status"] == "registered"
+    expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "HEALTHY")
+    expect(page.locator('[data-node="M01"]')).to_have_attribute("data-status", "HEALTHY", timeout=20000)
+    for i in range(2, 17):
+        expect(page.locator(f'[data-node="M{i:02d}"]')).to_have_attribute("data-status", "NOT_IMPLEMENTED")
+    expect(page.get_by_test_id("safety-mode")).to_have_text("FAIL_CLOSED")
+    expect(page.get_by_test_id("registration-status")).to_have_text("registered")
+    shot(page, "dashboard-registered")
+
+
+@pytest.mark.skipif(PHASE != "outage", reason="phase outage only")
+def test_phase_outage(page: Page):
+    ov = api(page, "/api/v1/overview")
+    assert ov["core"]["reachable"] is False
+    expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "ERROR", timeout=15000)
+    for i in range(1, 17):
+        expect(page.locator(f'[data-node="M{i:02d}"]')).to_have_attribute("data-status", "UNKNOWN")
+    expect(page.get_by_test_id("core-link")).to_contain_text("M00 no disponible")
+    for key in ("guardrails", "harness", "services_status"):
+        expect(page.get_by_test_id(f"indicator-{key}")).to_have_attribute("data-status", "UNAVAILABLE")
+    assert page.request.get(BASE + "/health/live").status == 200
+    shot(page, "dashboard-m00-outage")

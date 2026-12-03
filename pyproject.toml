@@ -5,8 +5,8 @@ description = "Cognitive Document Intelligence Platform (CDIP) - monorepo of ind
 requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
-pythonpath = ["modules/m00_core/backend"]
-testpaths = ["modules/m00_core/tests", "tests/platform"]
+pythonpath = ["modules/m00_core/backend", "modules/m01_dashboard/backend"]
+testpaths = ["modules/m00_core/tests", "modules/m01_dashboard/tests", "tests/platform"]
 addopts = "-ra --strict-markers"
 filterwarnings = [
   # third-party notice from starlette.testclient; unrelated to CDIP code

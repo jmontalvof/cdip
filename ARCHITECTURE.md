@@ -30,7 +30,11 @@
                     │   ├─ Integration Safety   (Harness/Guardrails: modo fail_closed)             │
                     │   └─ Architecture Check   (AST/estático, CLI y pruebas)                      │
                     │                                                                               │
-                    │  (M01–M16: no desplegados; reportados como not_deployed)                      │
+                    │  cdip-m01 (M01 Dashboard) 127.0.0.1:17001                                     │
+                    │   ├─ Backend FastAPI (solo GET) ──HTTP v1 + contratos──▶ cdip-core            │
+                    │   ├─ Frontend React/TS (mismo origen, CSP estricta)                           │
+                    │   └─ Auto-registro en M00 (secreto Docker) · sondeado por M00                 │
+                    │  (M02–M16: no desplegados; NOT_IMPLEMENTED)                                    │
                     └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -75,6 +79,10 @@ docs/modules/MNN_<SLUG>.md
 | ADR-010 | Escrituras en la API del Core protegidas por bearer token desde fichero secreto; sin token, deshabilitadas | Fail-closed hasta que exista M14 (IAM) | Abrir escrituras en red interna |
 | ADR-011 | UUIDv7 para `execution_id` y propagación de `X-Correlation-ID` y `traceparent` (W3C) | Orden temporal y compatibilidad con OpenTelemetry | UUIDv4 |
 | ADR-012 | Métricas Prometheus en texto, sin dependencia | Core mínimo | prometheus_client |
+| ADR-014 | M01 como BFF: el navegador solo habla con M01; M01 consume M00 por HTTP v1 | Sin CORS en M00, sin acoplamiento del frontend a M00, aislamiento de fallos | Navegador → M00 directo |
+| ADR-015 | Grafo SVG propio en lugar de una librería de grafos | 17 nodos fijos; menos dependencias y superficie | Cytoscape.js, D3 |
+| ADR-016 | Compose por módulo incluido desde el raíz (`include:`) | Despliegue independiente con un único proyecto `cdip` | Un fichero monolítico |
+| ADR-017 | Separar el Dashboard administrativo (M01) del futuro portal del usuario final ([USER_PORTAL_SEPARATION.md](docs/architecture/USER_PORTAL_SEPARATION.md)) | Audiencias, datos y roles IAM distintos; el Dashboard nunca recibe contenido documental | Un único frontend para administradores y usuarios |
 | ADR-013 | Puertos `127.0.0.1:17000-17099` y recursos `cdip-*` | Coexistencia segura con ARIS (19xxx), CDR (18xxx) y demás | Puertos públicos |
 
 ## 5. Dependencias
@@ -119,20 +127,27 @@ Estimación con todo el stack desplegado (alternativas permisivas): 8–25 GB de
 El host tiene 62 GiB de RAM (~52 GiB disponibles) y 387 GB libres, pero también una carga media alta (load 8–13 sobre 16 CPU)
 por las plataformas existentes. **Desplegar de forma incremental, con límites explícitos de CPU y memoria por contenedor.**
 
-## 6. Decisiones pendientes
+## 6. Decisiones
 
-Ninguna se ejecutará sin autorización expresa. Estado: **Pendiente**.
+Estado por decisión. Ninguna tecnología se instala hasta que la necesite el módulo autorizado.
+
+**DP-001 a DP-004: APROBADAS (2026-12-03) como decisiones arquitectónicas**, condicionadas a validar la compatibilidad
+y la licencia exacta de la versión concreta al implementar el módulo que las use (M03, M04, M08). Licencias verificadas
+en `docs/architecture/TECHNOLOGY_EVALUATION.md`. No se instaló ninguna en la fase M01 (no las necesita).
 
 | ID | Decisión | Recomendación | Bloquea |
 |---|---|---|---|
-| DP-001 | Librerías PDF | pypdf + pdfplumber + Tesseract (Docling opcional) | M03, M04, M16 |
-| DP-002 | Almacenamiento de objetos | SeaweedFS o almacenamiento por contenido en volumen propio en la primera iteración | M03 |
-| DP-003 | Caché y colas | Valkey | M04 (ingesta asíncrona) |
-| DP-004 | Grafo | PostgreSQL + Apache AGE (sujeto a benchmark) | M08 |
+| DP-001 | Librerías PDF | **Aprobada (condicionada)**: pypdf + pdfplumber + Tesseract (Docling opcional) | M03, M04, M16 |
+| DP-002 | Almacenamiento de objetos | **Aprobada (condicionada)**: SeaweedFS o almacenamiento por contenido en volumen propio en la primera iteración | M03 |
+| DP-003 | Caché y colas | **Aprobada (condicionada)**: Valkey | M04 (ingesta asíncrona) |
+| DP-004 | Grafo | **Aprobada (condicionada)**: PostgreSQL + Apache AGE (sujeto a benchmark) | M08 |
 | DP-005 | Imagen PostgreSQL | Imagen propia `cdip-postgres` (PG16 + pgvector + AGE 1.6.0) con versiones fijadas | M03–M08 |
 | DP-006 | Observabilidad LLM | Langfuse propio (~3–4 GB) o solo OpenTelemetry con backend ligero; no reutilizar la instancia ajena | M12 |
 | DP-007 | Orquestación | LangGraph en M09; LlamaIndex solo donde aporte (ingesta y recuperación), evitando solapamiento | M07, M09 |
 | DP-008 | IAM | Proveedor de identidad propio de CDIP (no reutilizar el Keycloak de k3s sin autorización) | M14, exposición fuera de loopback |
 | DP-009 | TLS interno | mTLS entre módulos o red aislada + proxy | Exposición en producción |
 | DP-010 | Modelos LLM y licencias de pesos | Lista aprobada de modelos con licencia compatible con uso comercial | M11 |
+| DP-012 | Métricas de recursos de la plataforma | Fuente autorizada vía M12 (OTel/cAdvisor propio); M01 no accede a `docker.sock` | M01 (indicador de recursos de la plataforma), M12 |
+| DP-013 | Herramienta de baseline con varias CR por re-firma | Permitir firmar varias CR interdependientes en un solo paso (requiere CR sobre M00) | Gobierno del cambio |
+| DP-014 | Ubicación del portal del usuario final | Opción A: frontend de M02 como BFF del usuario (sin CR del catálogo); alternativas en `docs/architecture/USER_PORTAL_SEPARATION.md` | Portal del usuario final (M02 y siguientes) |
 | DP-011 | Protección de rama en GitHub | Activar branch protection en `main` y `develop` (requiere permisos de administrador) | Gobierno del cambio |

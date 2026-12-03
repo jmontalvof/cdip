@@ -1,0 +1,38 @@
+# M01 — Dashboard module manifest (contract: core.module-manifest@1.0.0)
+manifest_version: 1
+id: M01
+slug: dashboard
+name: Dashboard
+version: 0.1.0
+description: >-
+  Read-only operational dashboard of CDIP. Consumes M00 exclusively through its HTTP API v1
+  and versioned contracts. Never fabricates metrics: indicators without an authorised source
+  are reported as NOT_IMPLEMENTED or UNAVAILABLE.
+criticality: medium
+package: cdip_dashboard
+runtime:
+  service: cdip-m01
+  base_url: http://cdip-m01:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  # M01 owns no persistent data. Event history is an in-memory ring buffer.
+  owns_schemas: []
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: dashboard.event, version: 1.0.0, path: contracts/dashboard/v1/event.schema.json}
+    - {name: dashboard.overview, version: 1.0.0, path: contracts/dashboard/v1/overview.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+capabilities:
+  - dashboard.overview
+  - dashboard.events
+  - dashboard.ui
+events:
+  publishes: []
+  subscribes: []

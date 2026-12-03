@@ -1,0 +1,19 @@
+# M01 indicator catalogue. Each indicator declares its provider module and its source.
+# source "core.*" = obtained from M00 API v1. source "none" = no authorised source exists yet:
+# the dashboard reports NOT_IMPLEMENTED (provider planned) or UNAVAILABLE (provider implemented,
+# but no metrics contract published). Values are NEVER estimated or simulated.
+indicators:
+  - {key: documents_stored,  label: Documentos almacenados, category: documental, provider: M03, source: none}
+  - {key: pages_processed,   label: Páginas procesadas,     category: documental, provider: M04, source: none}
+  - {key: chunks_indexed,    label: Fragmentos indexados,   category: vectorial,  provider: M05, source: none}
+  - {key: vectors_stored,    label: Vectores almacenados,   category: vectorial,  provider: M05, source: none}
+  - {key: queries_total,     label: Consultas realizadas,   category: cognitivo,  provider: M07, source: none}
+  - {key: active_agents,     label: Agentes activos,        category: cognitivo,  provider: M09, source: none}
+  - {key: ai_evals,          label: AI Evals,               category: cognitivo,  provider: M13, source: none}
+  - {key: guardrails,        label: Guardrails,             category: seguridad,  provider: M10, source: core.safety.guardrails}
+  - {key: harness,           label: Estado del Harness,     category: seguridad,  provider: M09, source: core.safety.harness}
+  - {key: services_status,   label: Estado de los servicios, category: servicios, provider: M00, source: core.health.aggregate}
+  - {key: contracts_registered, label: Contratos registrados, category: servicios, provider: M00, source: core.contracts}
+  - {key: m01_memory,        label: Memoria cdip-m01,       category: recursos,   provider: M01, source: self.cgroup.memory}
+  - {key: m01_cpu,           label: CPU cdip-m01,           category: recursos,   provider: M01, source: self.cgroup.cpu}
+  - {key: platform_resources, label: Recursos de la plataforma, category: recursos, provider: M12, source: none}

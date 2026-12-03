@@ -1,0 +1,59 @@
+# M01 Dashboard — independent Compose file, included by the root docker-compose.yml (project "cdip").
+# Deploy/restart M01 alone:  docker compose -p cdip up -d --build cdip-m01
+# No depends_on on cdip-core: M01 must start and serve even when M00 is down (fault isolation).
+services:
+  cdip-m01:
+    build:
+      context: ../..
+      dockerfile: modules/m01_dashboard/Dockerfile
+    image: cdip-m01:0.1.0
+    container_name: cdip-m01
+    hostname: cdip-m01
+    environment:
+      CDIP_M01_ENVIRONMENT: dev
+      CDIP_M01_BIND_HOST: 0.0.0.0
+      CDIP_M01_ALLOW_NON_LOOPBACK_BIND: "true"
+      CDIP_M01_PORT: "8000"
+      CDIP_M01_CORE_URL: http://cdip-core:8000
+      CDIP_M01_PUBLIC_BASE_URL: http://cdip-m01:8000
+      CDIP_M01_SELF_REGISTER: "true"
+      CDIP_M01_REGISTRATION_INTERVAL_S: "15"
+      # Background refresh of M00 state (readiness and events do not depend on an open browser).
+      CDIP_M01_CORE_POLL_INTERVAL_S: "10"
+      CDIP_M01_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+      CDIP_M01_RESOURCES_FROM_CGROUP: "true"
+      CDIP_M01_LOG_LEVEL: INFO
+    secrets:
+      - cdip_registration_token
+    ports:
+      - "127.0.0.1:17001:8000"
+    networks:
+      - cdip-net
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 192M
+          pids: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-net:
+    name: cdip-net
+    driver: bridge
+
+secrets:
+  cdip_registration_token:
+    file: ../../secrets/cdip_registration_token

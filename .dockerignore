@@ -7,3 +7,7 @@ docs
 *.md
 .env
 .env.*
+**/node_modules
+**/frontend/dist
+secrets
+**/e2e

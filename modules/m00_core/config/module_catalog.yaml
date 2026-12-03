@@ -10,7 +10,7 @@
 catalog_version: 1
 modules:
   - {id: M00, slug: core, name: Core, status: implemented, reserved_namespace: core}
-  - {id: M01, slug: dashboard, name: Dashboard, status: planned, reserved_namespace: dashboard}
+  - {id: M01, slug: dashboard, name: Dashboard, status: implemented, reserved_namespace: dashboard}
   - {id: M02, slug: cognitive-assistant, name: Cognitive Assistant, status: planned, reserved_namespace: assistant}
   - {id: M03, slug: document-repository, name: Document Repository, status: planned, reserved_namespace: documents}
   - {id: M04, slug: document-intelligence, name: Document Intelligence, status: planned, reserved_namespace: docintel}
