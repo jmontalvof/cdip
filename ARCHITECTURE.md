@@ -39,7 +39,11 @@
                     │   ├─ Backend FastAPI (solo GET) ──HTTP v1 + contratos──▶ cdip-core            │
                     │   ├─ Frontend React/TS es-ES (sin catálogo ni componentes internos)           │
                     │   └─ Disponibilidad real de 13 funciones (assistant.portal-status@1.0.0)      │
-                    │  (M03–M16: no desplegados; «No implementado»)                                  │
+                    │  cdip-m03 (M03 Repositorio documental) · sin puertos en el host · cdip-net    │
+                    │   ├─ API FastAPI (lecturas; escrituras 403 hasta M14) ──HTTP v1──▶ cdip-core   │
+                    │   ├─ Validación PDF en subproceso limitado · SHA-256 al escribir/leer/periódico│
+                    │   └─ cdip-m03-db (PostgreSQL 16, red interna cdip-m03-internal) + cdip-m03-blobs│
+                    │  (M04–M16: no desplegados; «No implementado»)                                  │
                     └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -89,6 +93,7 @@ docs/modules/MNN_<SLUG>.md
 | ADR-016 | Compose por módulo incluido desde el raíz (`include:`) | Despliegue independiente con un único proyecto `cdip` | Un fichero monolítico |
 | ADR-017 | Separar el Dashboard administrativo (M01) del futuro portal del usuario final ([USER_PORTAL_SEPARATION.md](docs/architecture/USER_PORTAL_SEPARATION.md)) | Audiencias, datos y roles IAM distintos; el Dashboard nunca recibe contenido documental | Un único frontend para administradores y usuarios |
 | ADR-018 | Idioma oficial de la interfaz: **español de España (es-ES)**, sin selector de idioma. i18n centralizada dentro de cada frontend (sin dependencias entre módulos). Se conservan en su forma original los identificadores, contenedores, rutas API, contratos, ficheros, estados técnicos y estructuras de datos. Nombre oficial: Cognitive Document Intelligence Platform (CDIP) | Decisión del responsable del proyecto (2026-12-03) | Interfaz multilingüe o en inglés |
+| ADR-019 | M03 con **PostgreSQL propio** (`cdip-m03-db`, red interna) y **almacén por contenido en volumen propio** (`cdip-m03-blobs`); duplicados detectados solo por propietario; escrituras bloqueadas en código hasta M14 | D1–D5 aprobadas (2026-12-04): aislamiento de fallos, propiedad inequívoca de los datos, sin servicios adicionales | `cdip-postgres` compartido; SeaweedFS en la primera iteración; deduplicación global |
 | ADR-013 | Puertos `127.0.0.1:17000-17099` y recursos `cdip-*` | Coexistencia segura con ARIS (19xxx), CDR (18xxx) y demás | Puertos públicos |
 
 ## 5. Dependencias

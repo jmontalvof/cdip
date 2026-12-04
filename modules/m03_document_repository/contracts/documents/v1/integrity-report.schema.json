@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/documents.integrity-report/1.0.0",
+  "title": "Integrity Report",
+  "description": "Result of recomputing the sha256 of a stored version. A non-ok status quarantines every version sharing that content.",
+  "x-cdip-contract": {
+    "name": "documents.integrity-report",
+    "version": "1.0.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_id",
+    "version",
+    "expected_sha256",
+    "computed_sha256",
+    "status",
+    "checked_at"
+  ],
+  "properties": {
+    "document_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "expected_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "computed_sha256": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      ]
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "corrupted",
+        "missing"
+      ]
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "missing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "computed_sha256": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "computed_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  ]
+}

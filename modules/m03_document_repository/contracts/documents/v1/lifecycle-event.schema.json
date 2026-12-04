@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/documents.lifecycle-event/1.0.0",
+  "title": "Document Lifecycle Event",
+  "description": "Event published through M03's transactional outbox (GET /api/v1/events). An event exists if and only if its change was committed.",
+  "x-cdip-contract": {
+    "name": "documents.lifecycle-event",
+    "version": "1.0.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "type",
+    "occurred_at",
+    "document_id",
+    "version",
+    "correlation_id",
+    "data"
+  ],
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "type": {
+      "enum": [
+        "document.stored",
+        "document.version_added",
+        "document.updated",
+        "document.archived",
+        "document.restored",
+        "document.deleted",
+        "document.purged",
+        "document.integrity_failed",
+        "document.quarantined",
+        "document.released"
+      ]
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "document_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "stored",
+            "archived",
+            "deleted",
+            "purged",
+            "quarantined"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "corrupted",
+            "missing"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "title",
+              "classification",
+              "tags",
+              "legal_hold"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

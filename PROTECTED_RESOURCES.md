@@ -29,9 +29,9 @@ Totales en la referencia: **86 contenedores, 40 redes y 70 volúmenes ajenos.**
 | Tipo | Valor |
 |---|---|
 | Proyecto Compose | `cdip` |
-| Contenedores, redes y volúmenes | prefijo `cdip-` (fase 2: `cdip-core`, `cdip-m01`, `cdip-m02`, `cdip-net`; efímeros de prueba `cdip-m01-e2e-*`, `cdip-m02-e2e-*`) |
-| Imágenes | `cdip-core:0.1.0`, `cdip-m01:0.1.0`, `cdip-m02:0.1.0`, `cdip-m01-e2e:0.1.0` y `cdip-m02-e2e:0.1.0` (pruebas, comparten capas con la imagen base Playwright); imágenes base descargadas: `node:24-slim` (ya existía), `mcr.microsoft.com/playwright/python:v1.65.3-noble`. Las imágenes Playwright `v1.49.1` y `<none>` preexistentes son ajenas y no se tocan |
-| Puertos host | `127.0.0.1:17000–17099` (en uso: 17000 M00, 17001 M01, 17002 M02) |
+| Contenedores, redes y volúmenes | prefijo `cdip-` (fase 3: `cdip-core`, `cdip-m01`, `cdip-m02`, `cdip-m03`, `cdip-m03-db`, redes `cdip-net` y `cdip-m03-internal`, volúmenes `cdip-m03-blobs` y `cdip-m03-db-data`; efímeros de prueba `cdip-m01-e2e-*`, `cdip-m02-e2e-*`, `cdip-m03-e2e-*` y el entorno aislado `cdip-m03-test-*`, que se elimina al terminar) |
+| Imágenes | `cdip-core:0.1.0`, `cdip-m01:0.1.0`, `cdip-m02:0.1.0`, `cdip-m03:0.1.0`, `cdip-m03-test:0.1.0`, `cdip-m01-e2e:0.1.0` y `cdip-m02-e2e:0.1.0` (pruebas, comparten capas con la imagen base Playwright); imágenes base descargadas: `node:24-slim` (ya existía), `postgres:16-alpine` (fijada por digest, descargada de forma anónima), `mcr.microsoft.com/playwright/python:v1.65.3-noble`. Las imágenes Playwright `v1.49.1` y `<none>` preexistentes son ajenas y no se tocan |
+| Puertos host | `127.0.0.1:17000–17099` (en uso: 17000 M00, 17001 M01, 17002 M02; M03 no publica puertos) |
 | Directorio | `/opt/cdip` |
 
 ## Controles

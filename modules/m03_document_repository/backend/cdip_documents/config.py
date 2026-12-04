@@ -1,0 +1,141 @@
+"""M03 configuration (CDIP_M03_* environment variables). Fail-closed validation.
+
+All storage limits are configurable (retention, maximum document size, quota, free-space floor); the write
+policy is not (see policy.py).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+from pathlib import Path
+from typing import Literal, Mapping
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+
+from . import GiB, MiB
+
+ENV_PREFIX = "CDIP_M03_"
+MODULE_DIR = Path(__file__).resolve().parents[2]
+_SECRET_FILES = {"registration_token_file": "registration_token", "db_password_file": "db_password"}
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _cdip_host(host: str) -> bool:
+    return host.startswith("cdip-") or host in ("127.0.0.1", "localhost")
+
+
+class DocumentsSettings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    environment: Literal["dev", "test", "prod"] = "dev"
+    bind_host: str = "127.0.0.1"
+    allow_non_loopback_bind: bool = False
+    port: int = Field(default=8000, ge=1024, le=65535)
+    # ---- M00 integration
+    core_url: str = "http://127.0.0.1:17000"
+    core_timeout_s: float = Field(default=2.0, gt=0, le=10)
+    self_register: bool = False
+    registration_interval_s: float = Field(default=30.0, ge=1, le=3600)
+    core_poll_interval_s: float = Field(default=10.0, ge=0, le=300)
+    public_base_url: str = "http://cdip-m03:8000"
+    registration_token: SecretStr | None = None
+    # ---- own PostgreSQL (cdip-m03-db, schema cdip_m03)
+    db_host: str = "127.0.0.1"
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_name: str = Field(default="cdip_m03", pattern=r"^[a-z][a-z0-9_]{0,62}$")
+    db_user: str = Field(default="cdip_m03_app", pattern=r"^[a-z][a-z0-9_]{0,62}$")
+    db_password: SecretStr | None = None
+    db_connect_timeout_s: float = Field(default=3.0, gt=0, le=30)
+    db_command_timeout_s: float = Field(default=10.0, gt=0, le=120)
+    db_pool_max: int = Field(default=5, ge=1, le=20)
+    db_retry_interval_s: float = Field(default=5.0, gt=0, le=300)
+    # ---- own content-addressed volume
+    blob_root: Path = Path("/var/lib/cdip-m03/blobs")
+    # ---- configurable limits (approved defaults: 100 MiB, 20 GiB, 30 days)
+    max_document_bytes: int = Field(default=100 * MiB, ge=1024, le=2 * GiB)
+    storage_quota_bytes: int = Field(default=20 * GiB, ge=1 * MiB)
+    min_free_bytes: int = Field(default=10 * GiB, ge=0)
+    retention_days: float = Field(default=30.0, gt=0, le=3650)
+    # ---- background tasks (0 disables)
+    purge_interval_s: float = Field(default=3600.0, ge=0)
+    verify_interval_s: float = Field(default=86400.0, ge=0)
+    verify_rate_mib_s: float = Field(default=20.0, gt=0, le=1024)
+    reconcile_interval_s: float = Field(default=900.0, ge=0)
+    reconcile_grace_s: float = Field(default=300.0, ge=0)
+    # ---- PDF validation sandbox (subprocess limits)
+    pdf_check_timeout_s: float = Field(default=20.0, gt=0, le=300)
+    pdf_check_memory_mib: int = Field(default=192, ge=96, le=4096)
+    pdf_check_cpu_s: int = Field(default=15, ge=1, le=300)
+    module_dir: Path = MODULE_DIR
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator("bind_host")
+    @classmethod
+    def _ip(cls, v: str) -> str:
+        ipaddress.ip_address(v)
+        return v
+
+    @field_validator("db_host")
+    @classmethod
+    def _db_host(cls, v: str) -> str:
+        if not _cdip_host(v):
+            raise ValueError(f"db_host must be a CDIP service or loopback: {v!r}")
+        return v
+
+    @field_validator("core_url", "public_base_url")
+    @classmethod
+    def _cdip_url(cls, v: str) -> str:
+        """SSRF guard: M03 may only talk to CDIP services or loopback."""
+        parts = urlsplit(v)
+        if parts.scheme not in ("http", "https") or parts.username or parts.password or parts.path not in ("", "/"):
+            raise ValueError(f"invalid service URL {v!r}")
+        if not _cdip_host(parts.hostname or ""):
+            raise ValueError(f"URL host must be a CDIP service or loopback: {parts.hostname!r}")
+        return v.rstrip("/")
+
+    @field_validator("registration_token")
+    @classmethod
+    def _token(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is None or v.get_secret_value() == "":
+            return None
+        if len(v.get_secret_value()) < 32:
+            raise ValueError("registration_token must be at least 32 characters")
+        return v
+
+    @model_validator(mode="after")
+    def _policy(self) -> "DocumentsSettings":
+        if not ipaddress.ip_address(self.bind_host).is_loopback and not self.allow_non_loopback_bind:
+            raise ValueError("non-loopback bind_host requires allow_non_loopback_bind=true (container only)")
+        if self.self_register and self.registration_token is None:
+            raise ValueError("self_register requires a registration token (CDIP_M03_REGISTRATION_TOKEN_FILE)")
+        if self.max_document_bytes > self.storage_quota_bytes:
+            raise ValueError("max_document_bytes cannot exceed storage_quota_bytes")
+        return self
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "DocumentsSettings":
+        env = os.environ if env is None else env
+        data: dict[str, object] = {}
+        files: dict[str, str] = {}
+        for key, value in env.items():
+            if not key.startswith(ENV_PREFIX):
+                continue
+            field = key[len(ENV_PREFIX):].lower()
+            if field in _SECRET_FILES:
+                files[_SECRET_FILES[field]] = value
+                continue
+            if field not in cls.model_fields:
+                raise ConfigError(f"unknown configuration variable {key}")
+            data[field] = value
+        for field, path in files.items():
+            if field not in data:
+                data[field] = Path(path).read_text(encoding="utf-8").strip()
+        try:
+            return cls(**data)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc

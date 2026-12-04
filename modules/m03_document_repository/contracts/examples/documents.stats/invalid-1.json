@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-12-04T10:00:00.000Z",
+  "documents": {
+    "stored": -1,
+    "archived": 0,
+    "deleted": 0,
+    "purged": 0,
+    "quarantined": 0
+  },
+  "versions": 0,
+  "blobs": 0,
+  "stored_bytes": 0,
+  "quota_bytes": 1,
+  "max_document_bytes": 1,
+  "retention_days": 30,
+  "ingestion_allowed": false,
+  "integrity": {
+    "ok": 0,
+    "corrupted": 0,
+    "missing": 0
+  }
+}

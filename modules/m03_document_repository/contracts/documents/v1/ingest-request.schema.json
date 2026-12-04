@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/documents.ingest-request/1.0.0",
+  "title": "Ingest Request",
+  "description": "Metadata sent with a document upload (header X-CDIP-Metadata, base64url JSON). The body is the raw PDF. Writes are blocked until M14.",
+  "x-cdip-contract": {
+    "name": "documents.ingest-request",
+    "version": "1.0.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "original_filename"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "original_filename": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "classification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50,
+        "pattern": "^[\\w][\\w .:/-]{0,49}$"
+      }
+    },
+    "legal_hold": {
+      "type": "boolean"
+    }
+  }
+}

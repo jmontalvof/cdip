@@ -11,7 +11,7 @@ español (es-ES, ADR-018) resuelto por ID; por ejemplo, M00 «Núcleo», M01 «P
 | M00 | Core | `core` | `core.*` | **implemented** | Registro, descubrimiento, ciclo de vida, contratos, salud, correlación, validación de arquitectura |
 | M01 | Dashboard | `dashboard` | `dashboard.*` | **implemented** (CR-0001) | Panel administrativo: estado de la plataforma (consume la API de M00; M12 en el futuro) |
 | M02 | Cognitive Assistant | `cognitive-assistant` | `assistant.*` | **implemented** (CR-0004) | Portal del usuario final (DP-014 A): asistente conversacional, adjuntar uno o varios PDF, documentos, búsqueda, informes |
-| M03 | Document Repository | `document-repository` | `documents.*` | planned | Almacenamiento permanente de originales, versionado e integridad (sha256) |
+| M03 | Document Repository | `document-repository` | `documents.*` | **implemented** (CR-0006) | Almacenamiento permanente de originales, versionado e integridad (sha256); escrituras bloqueadas hasta M14 |
 | M04 | Document Intelligence | `document-intelligence` | `docintel.*` | planned | Extracción de texto, tablas y layout, OCR |
 | M05 | Vector Engine | `vector-engine` | `vectors.*` | planned | Embeddings (BGE-M3) e índice vectorial (pgvector) |
 | M06 | Semantic Search | `semantic-search` | `search.*` | planned | Búsqueda textual, semántica e híbrida multidocumento |

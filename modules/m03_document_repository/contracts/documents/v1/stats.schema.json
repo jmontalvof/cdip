@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/documents.stats/1.0.0",
+  "title": "Repository Statistics",
+  "description": "Aggregated, identifier-free repository totals (for operator dashboards).",
+  "x-cdip-contract": {
+    "name": "documents.stats",
+    "version": "1.0.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generated_at",
+    "documents",
+    "versions",
+    "blobs",
+    "stored_bytes",
+    "quota_bytes",
+    "max_document_bytes",
+    "retention_days",
+    "ingestion_allowed",
+    "integrity"
+  ],
+  "properties": {
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "documents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stored",
+        "archived",
+        "deleted",
+        "purged",
+        "quarantined"
+      ],
+      "properties": {
+        "stored": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "archived": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deleted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "purged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quarantined": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "versions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "blobs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stored_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "quota_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_document_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "retention_days": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "ingestion_allowed": {
+      "type": "boolean"
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "corrupted",
+        "missing"
+      ],
+      "properties": {
+        "ok": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "corrupted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

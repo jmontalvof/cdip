@@ -7,6 +7,7 @@ name: cdip
 include:
   - modules/m01_dashboard/compose.yaml
   - modules/m02_cognitive_assistant/compose.yaml
+  - modules/m03_document_repository/compose.yaml
 
 services:
   cdip-core:

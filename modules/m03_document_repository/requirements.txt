@@ -1,0 +1,9 @@
+# M03 Document Repository runtime dependencies (pinned). Licenses: MIT / BSD-3-Clause / Apache-2.0.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.55.0
+httpx==0.29.0
+pydantic==2.14.4
+PyYAML==6.0.4
+asyncpg==0.32.0
+pypdf==7.2.0

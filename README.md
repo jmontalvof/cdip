@@ -7,18 +7,19 @@ con Agent Harness, Guardrails y AI Evals desde el diseño.
 
 CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOURCES.md](PROTECTED_RESOURCES.md)).
 
-## Estado actual — Fase 2: M00 Core + M01 Dashboard administrativo + M02 Asistente cognitivo
+## Estado actual — Fase 3: M00 Core + M01 Dashboard + M02 Asistente cognitivo + M03 Repositorio documental
 
 | Módulo | Estado |
 |---|---|
 | M00 — Core | **Implementado, cerrado y congelado** ([CR-0000](docs/change-control/CR-0000-M00-BASELINE.md)) |
 | M01 — Dashboard administrativo | **Implementado y cerrado** (`fac8696`); interfaz en español (CR-0003). `127.0.0.1:17001` — ver [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
 | M02 — Asistente cognitivo (portal del usuario final) | **Implementado y cerrado** (CR-0004, 2026-12-04; alcance estructural, sin funciones operativas hasta M03–M16). `127.0.0.1:17002` — ver [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
-| M03 – M16 | **Planificados**, no implementados. El panel administrativo los muestra como «No implementado». |
+| M03 — Repositorio documental | **Implementado y cerrado** (CR-0006, 2026-12-04). Sin puertos en el host; PostgreSQL propio; **escrituras bloqueadas hasta M14** — ver [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
+| M04 – M16 | **Planificados**, no implementados. El panel administrativo los muestra como «No implementado». |
 
 Idioma oficial de la interfaz: **español de España (es-ES)** (ADR-018).
 
-No se debe iniciar M03 ni ningún otro módulo sin autorización expresa. Cualquier cambio en M00 requiere una Change Request aprobada
+No se debe iniciar M04 ni ningún otro módulo sin autorización expresa. Cualquier cambio en M00 requiere una Change Request aprobada
 y regresión completa ([docs/change-control/CHANGE_CONTROL.md](docs/change-control/CHANGE_CONTROL.md)).
 
 Activar el hook local de calidad: `git config core.hooksPath scripts/hooks`.
@@ -74,6 +75,9 @@ scripts/m01_e2e.sh registered
 scripts/m01_isolation_check.sh
 scripts/m02_e2e.sh registered
 scripts/m02_isolation_check.sh      # caída de M00, de M01 y de M02
+scripts/m03_e2e.sh registered       # M03 desplegado: escrituras bloqueadas, BD inaccesible desde cdip-net
+scripts/m03_isolation_check.sh      # caída de M00, de cdip-m03-db y de cdip-m03
+scripts/m03_isolated_tests.sh       # entorno aislado cdip-m03-test-*: escrituras, 100 MiB, kill, BD caída
 ```
 
 ## Documentación
@@ -92,6 +96,7 @@ scripts/m02_isolation_check.sh      # caída de M00, de M01 y de M02
 | [docs/modules/M00_CORE.md](docs/modules/M00_CORE.md) | Documentación técnica de M00 |
 | [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) | Documentación técnica de M01 |
 | [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) | Documentación técnica de M02 |
+| [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) | Documentación técnica de M03 |
 | [docs/architecture/USER_PORTAL_SEPARATION.md](docs/architecture/USER_PORTAL_SEPARATION.md) | Separación portal del usuario / panel administrativo |
 | [docs/architecture/TECHNOLOGY_EVALUATION.md](docs/architecture/TECHNOLOGY_EVALUATION.md) | Evaluación de licencias y alternativas permisivas |
 | [docs/change-control/CHANGE_CONTROL.md](docs/change-control/CHANGE_CONTROL.md) | Control de cambios y congelación de M00 |

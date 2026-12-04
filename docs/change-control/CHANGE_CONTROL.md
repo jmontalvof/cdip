@@ -4,7 +4,7 @@
 
 | Módulo | Estado | Baseline | Change Request de cierre |
 |---|---|---|---|
-| M00 — Core | **CERRADO / CONGELADO** | `m00_baseline.lock.json` (re-firmado bajo CR-0004) | [CR-0000](CR-0000-M00-BASELINE.md) |
+| M00 — Core | **CERRADO / CONGELADO** | `m00_baseline.lock.json` (re-firmado bajo CR-0006) | [CR-0000](CR-0000-M00-BASELINE.md) |
 | M01 — Dashboard administrativo | **CERRADO** (`fac8696`, CR-0003 cerrada el 2026-12-04); cambios solo con CR | Git | Cierre autorizado el 2026-12-03 |
 | M02 — Asistente cognitivo | **CERRADO** (2026-12-04, alcance estructural: portal honesto sin funciones operativas); cambios solo con CR | Git | Cierre autorizado el 2026-12-04 |
 
@@ -18,6 +18,7 @@
 | [CR-0003](CR-0003-M01-I18N-ES.md) | M01: interfaz en es-ES con i18n centralizada (solo presentación) y enlace al portal de M02 (parte B) | Aprobado · aplicado · **cerrado** (2026-12-04) | Ninguno de M00 (afecta a M01) |
 | [CR-0004](CR-0004-M02-ACTIVATION.md) | Activación de M02: catálogo `planned` → `implemented` y 3 aserciones de fase | Aprobado · aplicado · **cerrado** (2026-12-04) | `module_catalog.yaml`, `test_discovery.py`, `test_registry.py`, `test_security_and_regression.py` |
 | [CR-0005](CR-0005-CORE-REACHABILITY-HYSTERESIS.md) | Histéresis (2 fallos seguidos) antes de declarar M00 no accesible en M01 y M02 | **Propuesta · no aprobada · en observación** | Ninguno de M00 |
+| [CR-0006](CR-0006-M03-ACTIVATION.md) | Activación de M03: catálogo `planned` → `implemented` y aserciones de fase | Aprobado · aplicado · **cerrado** (2026-12-04) | `module_catalog.yaml`, `test_discovery.py`, `test_registry.py`, `test_security_and_regression.py` |
 
 ## Política
 

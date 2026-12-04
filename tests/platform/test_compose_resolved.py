@@ -19,7 +19,7 @@ def project() -> dict:
 
 
 def test_expected_services_only(project):
-    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02"]  # M02 added by CR-0004
+    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02", "cdip-m03", "cdip-m03-db"]  # CR-0004, CR-0006
     assert project["name"] == "cdip"
 
 
@@ -27,7 +27,10 @@ def test_every_service_is_hardened_and_cdip_owned(project):
     for name, svc in project["services"].items():
         assert_owned_resource_name(name)
         assert_owned_resource_name(svc["container_name"])
-        assert svc["image"].startswith("cdip-")
+        if name == "cdip-m03-db":  # official PostgreSQL image, pinned by digest (D1)
+            assert svc["image"].startswith("postgres:16-alpine@sha256:")
+        else:
+            assert svc["image"].startswith("cdip-")
         assert svc.get("read_only") is True and "ALL" in svc.get("cap_drop", [])
         assert "no-new-privileges:true" in svc.get("security_opt", [])
         assert not svc.get("privileged") and svc.get("network_mode") is None
@@ -35,19 +38,31 @@ def test_every_service_is_hardened_and_cdip_owned(project):
         assert limits.get("memory") and limits.get("cpus") and limits.get("pids")
         for mount in svc.get("volumes", []):
             assert "docker.sock" not in json.dumps(mount)
-        assert set(svc["networks"]) == {"cdip-net"}
+        expected_nets = {"cdip-m03": {"cdip-net", "cdip-m03-internal"}, "cdip-m03-db": {"cdip-m03-internal"}}
+        assert set(svc["networks"]) == expected_nets.get(name, {"cdip-net"})
         for port in svc.get("ports", []):
             assert port["host_ip"] == "127.0.0.1" and int(port["published"]) in CDIP_PORT_RANGE
 
 
 def test_ports_assigned_and_unique(project):
     published = {name: [int(p["published"]) for p in svc.get("ports", [])] for name, svc in project["services"].items()}
-    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002]}
+    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002], "cdip-m03": [], "cdip-m03-db": []}
 
 
 def test_networks_are_cdip_only(project):
+    names = {net["name"] for net in project["networks"].values()}
+    assert names == {"cdip-net", "cdip-m03-internal"}
     for net in project["networks"].values():
-        assert net["name"] == "cdip-net" and not net.get("external")
+        assert not net.get("external")
+        if net["name"] == "cdip-m03-internal":
+            assert net.get("internal") is True, "M03's database network must not route outside CDIP"
+
+
+def test_volumes_are_cdip_owned_and_not_external(project):
+    assert sorted(v["name"] for v in project.get("volumes", {}).values()) == ["cdip-m03-blobs", "cdip-m03-db-data"]
+    for vol in project["volumes"].values():
+        assert_owned_resource_name(vol["name"])
+        assert not vol.get("external")
 
 
 def test_secrets_come_from_ignored_local_files(project):
@@ -69,3 +84,18 @@ def test_m02_is_independent_of_core_and_dashboard(project):
     assert "depends_on" not in svc, "M02 must start even if M00 or M01 are down"
     assert svc["environment"]["CDIP_M02_CORE_URL"] == "http://cdip-core:8000"
     assert not any("m01" in str(v).lower() for v in svc["environment"].values()), "M02 must not reference M01"
+
+
+def test_m03_is_isolated_and_writes_are_not_configurable(project):
+    app, db = project["services"]["cdip-m03"], project["services"]["cdip-m03-db"]
+    assert "depends_on" not in app and "depends_on" not in db, "M03 must start even if its database or M00 is down"
+    assert not app.get("ports") and not db.get("ports"), "D4: no host ports for M03"
+    assert app["environment"]["CDIP_M03_DB_HOST"] == "cdip-m03-db"
+    assert not any("INGESTION" in k or "UPLOAD" in k for k in app["environment"]), "writes are blocked in code until M14"
+    assert {k: app["environment"][k] for k in ("CDIP_M03_MAX_DOCUMENT_BYTES", "CDIP_M03_STORAGE_QUOTA_BYTES",
+                                                 "CDIP_M03_RETENTION_DAYS")} == {
+        "CDIP_M03_MAX_DOCUMENT_BYTES": "104857600", "CDIP_M03_STORAGE_QUOTA_BYTES": "21474836480",
+        "CDIP_M03_RETENTION_DAYS": "30"}
+    assert db["user"] == "70:70" and "PASSWORD" not in "".join(k for k in db["environment"] if not k.endswith("_FILE"))
+    for svc in (project["services"]["cdip-m01"], project["services"]["cdip-m02"]):
+        assert "cdip-m03-internal" not in svc["networks"], "no other module can reach M03's database"

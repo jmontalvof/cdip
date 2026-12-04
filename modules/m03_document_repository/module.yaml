@@ -1,0 +1,42 @@
+# M03 — Document Repository (contract: core.module-manifest@1.0.0). CR-0006.
+manifest_version: 1
+id: M03
+slug: document-repository
+name: Document Repository
+version: 0.1.0
+description: >-
+  Permanent storage of original PDF documents: versioning, SHA-256 integrity (verified on write, on read and
+  periodically), document lifecycle, metadata and audit. Own PostgreSQL instance (cdip-m03-db) and own
+  content-addressed volume. Writes are fail-closed (blocked in code) until M14 (IAM) exists.
+criticality: high
+package: cdip_documents
+runtime:
+  service: cdip-m03
+  base_url: http://cdip-m03:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  owns_schemas: [cdip_m03]
+  owns_buckets: [cdip-m03-blobs]
+contracts:
+  provides:
+    - {name: documents.document-version, version: 1.0.0, path: contracts/documents/v1/document-version.schema.json}
+    - {name: documents.document, version: 1.0.0, path: contracts/documents/v1/document.schema.json}
+    - {name: documents.ingest-request, version: 1.0.0, path: contracts/documents/v1/ingest-request.schema.json}
+    - {name: documents.lifecycle-event, version: 1.0.0, path: contracts/documents/v1/lifecycle-event.schema.json}
+    - {name: documents.integrity-report, version: 1.0.0, path: contracts/documents/v1/integrity-report.schema.json}
+    - {name: documents.stats, version: 1.0.0, path: contracts/documents/v1/stats.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+capabilities:
+  - documents.storage
+  - documents.integrity
+  - documents.lifecycle
+events:
+  publishes:
+    - documents.lifecycle-event@1.0.0
+  subscribes: []

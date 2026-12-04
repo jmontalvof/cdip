@@ -29,14 +29,14 @@ def test_valid_module_registers(registry: ModuleRegistry):
 
 def test_planned_module_cannot_register_with_real_catalog(contracts):
     real = ModuleRegistry(ModuleCatalog.load(CORE_DIR / "config" / "module_catalog.yaml"), contracts)
-    with pytest.raises(RegistrationError, match="planned"):
-        real.register(mf(), "self-registration")
+    with pytest.raises(RegistrationError, match="planned"):  # CR-0006: M03 is implemented; M04 is still planned
+        real.register(mf(module_id="M04", slug="document-intelligence"), "self-registration")
 
 
 def test_real_catalog_lists_m00_to_m16_with_authorized_implemented():
     catalog = ModuleCatalog.load(CORE_DIR / "config" / "module_catalog.yaml")
     assert [m.id for m in catalog.modules] == [f"M{i:02d}" for i in range(17)]
-    assert [m.id for m in catalog.modules if m.status == "implemented"] == ["M00", "M01", "M02"]  # CR-0002, CR-0004
+    assert [m.id for m in catalog.modules if m.status == "implemented"] == ["M00", "M01", "M02", "M03"]  # CR-0002, CR-0004, CR-0006
 
 
 @pytest.mark.parametrize("overrides,match", [

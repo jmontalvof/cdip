@@ -1,0 +1,638 @@
+"""M03 repository service: ingestion, versions, lifecycle, integrity, retention and reconciliation.
+
+Consistency rules between metadata (PostgreSQL) and content (blob store):
+- Content is published (atomic rename) BEFORE the metadata transaction commits, while holding a per-blob
+  advisory lock. A metadata row therefore never points to a file that was not fully written.
+- If the transaction fails after publishing a NEW blob, the file is removed before the lock is released.
+  If the process dies in that window, the file is an orphan: reconciliation (startup + periodic) removes files
+  without metadata and in-flight tmp files. No reader can reach an orphan (no metadata points to it).
+- Duplicates are detected per owner (blob key = owner_key + sha256): never across owners.
+- Lock order is always document row -> blob advisory lock (no deadlocks between ingestion and purge).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+import re
+import secrets
+import time
+import unicodedata
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, AsyncIterator, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from .config import DocumentsSettings
+from .db import Database
+from .errors import ApiError
+from .lifecycle import EVENT_FOR_ACTION, InvalidTransition, LegalHold, accepts_new_version, next_state
+from .pdfcheck import run_check
+from .storage import BlobMissing, BlobStore, InsufficientStorage, TmpBlob, TooLarge, owner_key
+
+log = logging.getLogger("cdip.documents")
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+TAG_RE = re.compile(r"^[\w][\w .:/-]{0,49}$")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class SimulatedCrash(Exception):
+    """Test-only: emulates the process dying between publishing a blob and committing its metadata."""
+
+
+class IntegrityFailure(Exception):
+    pass
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(dt: datetime | None) -> str | None:
+    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z") if dt else None
+
+
+def uuid7() -> uuid.UUID:
+    ms = int(time.time() * 1000)
+    rand = int.from_bytes(secrets.token_bytes(10), "big")
+    value = (ms & ((1 << 48) - 1)) << 80 | 0x7 << 76 | ((rand >> 62) & 0xFFF) << 64 | 0b10 << 62 | (rand & ((1 << 62) - 1))
+    return uuid.UUID(int=value)
+
+
+def sanitize_filename(name: str) -> str:
+    """Display-only file name: never used as a path (blob paths derive only from hex digests)."""
+    name = unicodedata.normalize("NFC", name or "")
+    name = re.split(r"[\\/]", name)[-1]
+    name = _CONTROL.sub("", name).strip().lstrip(".")
+    name = name[:255]
+    return name or "documento.pdf"
+
+
+class IngestRequest(BaseModel):
+    """Mirror of contract documents.ingest-request@1.0.0 (kept in sync by tests)."""
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=300)
+    original_filename: str = Field(min_length=1, max_length=255)
+    classification: Literal["public", "internal", "confidential"] = "internal"
+    tags: list[str] = Field(default_factory=list, max_length=20)
+    legal_hold: bool = False
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, v: str) -> str:
+        v = unicodedata.normalize("NFC", v).strip()
+        if not v or _CONTROL.search(v):
+            raise ValueError("invalid title")
+        return v
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v) or any(not TAG_RE.match(t) for t in v):
+            raise ValueError("invalid tags")
+        return v
+
+
+class MetadataPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    classification: Literal["public", "internal", "confidential"] | None = None
+    tags: list[str] | None = Field(default=None, max_length=20)
+    legal_hold: bool | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, v: str | None) -> str | None:
+        return IngestRequest._title(v) if v is not None else v
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str] | None) -> list[str] | None:
+        return IngestRequest._tags(v) if v is not None else v
+
+
+def parse_metadata_header(raw: str | None) -> IngestRequest:
+    if not raw or len(raw) > 8192:
+        raise ApiError(422, "invalid_metadata", "cabecera X-CDIP-Metadata ausente o demasiado grande")
+    try:
+        padded = raw + "=" * (-len(raw) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        return IngestRequest.model_validate(data)
+    except (ValueError, ValidationError, UnicodeError) as exc:
+        raise ApiError(422, "invalid_metadata", type(exc).__name__) from exc
+
+
+def encode_metadata(meta: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(meta, ensure_ascii=False).encode()).decode().rstrip("=")
+
+
+def _cursor_encode(created_at: datetime, doc_id: uuid.UUID) -> str:
+    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{doc_id}".encode()).decode().rstrip("=")
+
+
+def _cursor_decode(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        raw = base64.urlsafe_b64decode((cursor + "=" * (-len(cursor) % 4)).encode()).decode()
+        ts, did = raw.split("|")
+        return datetime.fromisoformat(ts), uuid.UUID(did)
+    except (ValueError, UnicodeError) as exc:
+        raise ApiError(400, "invalid_request", "cursor no válido") from exc
+
+
+def version_dict(r: Any) -> dict[str, Any]:
+    return {"document_id": str(r["document_id"]), "version": r["version"], "sha256": r["sha256"],
+            "size_bytes": r["size_bytes"], "media_type": r["media_type"], "original_filename": r["original_filename"],
+            "page_count": r["page_count"], "pdf_version": r["pdf_version"], "encrypted": r["encrypted"],
+            "active_content": json.loads(r["active_content"]) if isinstance(r["active_content"], str) else r["active_content"],
+            "integrity": r["integrity"], "created_at": iso(r["created_at"])}
+
+
+def document_dict(d: Any, current: Any | None) -> dict[str, Any]:
+    return {"id": str(d["id"]), "title": d["title"], "state": d["state"], "current_version": d["current_version"],
+            "classification": d["classification"],
+            "tags": json.loads(d["tags"]) if isinstance(d["tags"], str) else d["tags"],
+            "legal_hold": d["legal_hold"], "created_at": iso(d["created_at"]), "updated_at": iso(d["updated_at"]),
+            "deleted_at": iso(d["deleted_at"]), "purge_after": iso(d["purge_after"]), "purged_at": iso(d["purged_at"]),
+            "current": version_dict(current) if current is not None else None}
+
+
+def _lock_key(okey: str, sha: str) -> int:
+    return int.from_bytes(hashlib.sha256(f"{okey}:{sha}".encode()).digest()[:8], "big", signed=True)
+
+
+class Repository:
+    def __init__(self, settings: DocumentsSettings, db: Database, store: BlobStore):
+        self.settings, self.db, self.store = settings, db, store
+        self.fault_after_publish = None  # test hook (isolated tests only): callable raising SimulatedCrash
+        self.counters = {"ingested": 0, "deduplicated": 0, "rejected": 0, "integrity_failures": 0, "purged": 0,
+                         "orphans_removed": 0, "tmp_removed": 0, "bytes_ingested": 0}
+
+    # ================================================================ helpers
+    @staticmethod
+    async def _audit(conn, actor: str, action: str, cid: str, document_id=None, version=None, detail=None) -> None:
+        await conn.execute("INSERT INTO audit_log (actor, action, document_id, version, correlation_id, detail) "
+                           "VALUES ($1, $2, $3, $4, $5, $6::jsonb)", actor, action, document_id, version, cid,
+                           json.dumps(detail or {}))
+
+    @staticmethod
+    async def _event(conn, event_type: str, okey: str, document_id, cid: str, version=None, data=None) -> None:
+        await conn.execute("INSERT INTO outbox (event_type, owner_key, document_id, version, correlation_id, data) "
+                           "VALUES ($1, $2, $3, $4, $5, $6::jsonb)", event_type, okey, document_id, version, cid,
+                           json.dumps(data or {}))
+
+    async def _used_bytes(self, conn) -> int:
+        return int(await conn.fetchval("SELECT coalesce(sum(size_bytes), 0) FROM blobs"))
+
+    async def _current(self, conn, d) -> Any:
+        if d["current_version"] == 0:
+            return None
+        return await conn.fetchrow("SELECT * FROM document_versions WHERE document_id = $1 AND version = $2",
+                                   d["id"], d["current_version"])
+
+    async def _owned_doc(self, conn, okey: str, doc_id: uuid.UUID, lock: bool = False):
+        row = await conn.fetchrow("SELECT * FROM documents WHERE id = $1 AND owner_key = $2" + (" FOR UPDATE" if lock else ""),
+                                  doc_id, okey)
+        if row is None:  # same answer for "missing" and "someone else's": no existence leak
+            raise ApiError(404, "not_found")
+        return row
+
+    # ================================================================ ingestion
+    async def ingest(self, subject: str, meta: IngestRequest | None, chunks: AsyncIterator[bytes],
+                     content_length: int | None, expected_sha: str | None, cid: str,
+                     document_id: uuid.UUID | None = None, original_filename: str | None = None) -> tuple[dict, bool]:
+        s, okey = self.settings, owner_key(subject)
+        if expected_sha is not None and not SHA_RE.match(expected_sha):
+            raise ApiError(422, "invalid_request", "X-Content-SHA256 debe ser hexadecimal de 64 caracteres")
+        if content_length is not None and content_length > s.max_document_bytes:
+            raise ApiError(413, "too_large", f"máximo {s.max_document_bytes} bytes")
+        async with self.db.acquire() as conn:  # 503 before reading any byte if the database is down
+            used = await self._used_bytes(conn)
+            if document_id is not None:
+                d = await self._owned_doc(conn, okey, document_id)
+                if not accepts_new_version(d["state"]):
+                    raise ApiError(409, "invalid_transition", f"estado {d['state']}")
+        remaining = s.storage_quota_bytes - used
+        if remaining <= 0 or (content_length is not None and content_length > remaining):
+            raise ApiError(507, "quota_exceeded")
+        if self.store.free_bytes() - (content_length or 0) < s.min_free_bytes:
+            raise ApiError(507, "insufficient_storage")
+        limit = min(s.max_document_bytes, remaining)
+        try:
+            tmp = await self.store.write_stream(chunks, limit)
+        except TooLarge as exc:
+            raise ApiError(413, "too_large") if exc.limit == s.max_document_bytes else ApiError(507, "quota_exceeded")
+        except InsufficientStorage as exc:
+            raise ApiError(507, "insufficient_storage") from exc
+        try:
+            if tmp.size == 0:
+                raise ApiError(422, "invalid_pdf", "empty")
+            if expected_sha is not None and expected_sha != tmp.sha256:
+                raise ApiError(422, "checksum_mismatch")
+            check = await run_check(tmp.path, s.pdf_check_timeout_s, s.pdf_check_memory_mib, s.pdf_check_cpu_s)
+            if not check["ok"]:
+                self.counters["rejected"] += 1
+                await self._audit_rejection(subject, cid, check["reason"], tmp)
+                raise ApiError(422, "invalid_pdf", check["reason"])
+            filename = sanitize_filename(meta.original_filename if meta else (original_filename or ""))
+            result = await self._store_version(subject, okey, meta, tmp, check, filename, cid, document_id)
+            self.counters["ingested"] += 1
+            self.counters["bytes_ingested"] += tmp.size
+            return result
+        finally:
+            self.store.discard(tmp.path)  # no-op once published
+
+    async def _audit_rejection(self, subject: str, cid: str, reason: str, tmp: TmpBlob) -> None:
+        try:
+            async with self.db.tx() as conn:
+                await self._audit(conn, subject, "document.rejected", cid,
+                                  detail={"reason": reason, "size_bytes": tmp.size, "sha256": tmp.sha256})
+        except Exception:
+            log.warning("could not audit a rejected upload (%s)", reason)
+
+    async def _store_version(self, subject, okey, meta, tmp: TmpBlob, check, filename, cid, document_id):
+        s, ts = self.settings, now()
+        async with self.db.tx() as conn:
+            created_new_file = False
+            try:
+                doc = None
+                if document_id is not None:
+                    doc = await self._owned_doc(conn, okey, document_id, lock=True)  # lock order: document first
+                    if not accepts_new_version(doc["state"]):
+                        raise ApiError(409, "invalid_transition", f"estado {doc['state']}")
+                await conn.execute("SELECT pg_advisory_xact_lock($1)", _lock_key(okey, tmp.sha256))
+                blob = await conn.fetchrow("SELECT ref_count, verify_status FROM blobs WHERE owner_key = $1 AND sha256 = $2 "
+                                           "FOR UPDATE", okey, tmp.sha256)
+                reused = blob is not None and blob["verify_status"] == "ok" and self.store.exists(okey, tmp.sha256)
+                if not reused:
+                    if blob is None and await self._used_bytes(conn) + tmp.size > s.storage_quota_bytes:
+                        raise ApiError(507, "quota_exceeded")
+                    created_new_file = await asyncio.to_thread(self.store.commit, tmp, okey)
+                    created_new_file = created_new_file and blob is None
+                    if self.fault_after_publish:
+                        self.fault_after_publish()
+                if blob is None:
+                    await conn.execute("INSERT INTO blobs (owner_key, sha256, size_bytes, ref_count, stored_at, "
+                                       "last_verified_at, verify_status) VALUES ($1, $2, $3, 1, $4, $4, 'ok')",
+                                       okey, tmp.sha256, tmp.size, ts)
+                else:  # reuse, or repair of a corrupted/missing blob with verified content
+                    await conn.execute("UPDATE blobs SET ref_count = ref_count + 1, verify_status = 'ok', "
+                                       "last_verified_at = $3 WHERE owner_key = $1 AND sha256 = $2", okey, tmp.sha256, ts)
+                if doc is None:
+                    doc_id, version = uuid7(), 1
+                    await conn.execute(
+                        "INSERT INTO documents (id, owner_key, title, state, current_version, classification, tags, "
+                        "legal_hold, created_at, created_by, updated_at) VALUES ($1,$2,$3,'stored',1,$4,$5::jsonb,$6,$7,$8,$7)",
+                        doc_id, okey, meta.title, meta.classification, json.dumps(meta.tags), meta.legal_hold, ts, subject)
+                else:
+                    doc_id, version = doc["id"], doc["current_version"] + 1
+                    await conn.execute("UPDATE documents SET current_version = $2, updated_at = $3 WHERE id = $1",
+                                       doc_id, version, ts)
+                await conn.execute(
+                    "INSERT INTO document_versions (document_id, version, owner_key, sha256, size_bytes, media_type, "
+                    "original_filename, page_count, pdf_version, encrypted, active_content, integrity, created_at, created_by) "
+                    "VALUES ($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8,$9,$10::jsonb,'ok',$11,$12)",
+                    doc_id, version, okey, tmp.sha256, tmp.size, filename, check.get("page_count"),
+                    check.get("pdf_version"), bool(check.get("encrypted")), json.dumps(check["active_content"]), ts, subject)
+                action = "document.stored" if version == 1 else "document.version_added"
+                await self._audit(conn, subject, action, cid, doc_id, version,
+                                  {"sha256": tmp.sha256, "size_bytes": tmp.size, "content_reused": reused})
+                await self._event(conn, action, okey, doc_id, cid, version, {"state": "stored", "sha256": tmp.sha256})
+                d = await conn.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
+                cur = await self._current(conn, d)
+            except BaseException as exc:
+                if created_new_file and not isinstance(exc, SimulatedCrash):
+                    self.store.delete(okey, tmp.sha256)  # still under the advisory lock
+                raise
+        if reused:
+            self.counters["deduplicated"] += 1
+        return document_dict(d, cur), reused
+
+    # ================================================================ reads
+    async def list_documents(self, subject: str, limit: int, cursor: str | None, state: str | None, tag: str | None) -> dict:
+        okey = owner_key(subject)
+        where, args = ["owner_key = $1"], [okey]
+        if state:
+            args.append(state)
+            where.append(f"state = ${len(args)}")
+        else:
+            where.append("state <> 'purged'")
+        if tag:
+            args.append(json.dumps([tag]))
+            where.append(f"tags @> ${len(args)}::jsonb")
+        if cursor:
+            ts, did = _cursor_decode(cursor)
+            args += [ts, did]
+            where.append(f"(created_at, id) < (${len(args) - 1}, ${len(args)})")
+        args.append(limit + 1)
+        async with self.db.acquire() as conn:
+            rows = await conn.fetch(f"SELECT * FROM documents WHERE {' AND '.join(where)} "
+                                    f"ORDER BY created_at DESC, id DESC LIMIT ${len(args)}", *args)
+            items = [document_dict(r, await self._current(conn, r)) for r in rows[:limit]]
+        nxt = _cursor_encode(rows[limit - 1]["created_at"], rows[limit - 1]["id"]) if len(rows) > limit else None
+        return {"items": items, "next_cursor": nxt}
+
+    async def get_document(self, subject: str, doc_id: uuid.UUID) -> dict:
+        async with self.db.acquire() as conn:
+            d = await self._owned_doc(conn, owner_key(subject), doc_id)
+            return document_dict(d, await self._current(conn, d))
+
+    async def versions(self, subject: str, doc_id: uuid.UUID) -> list[dict]:
+        async with self.db.acquire() as conn:
+            await self._owned_doc(conn, owner_key(subject), doc_id)
+            rows = await conn.fetch("SELECT * FROM document_versions WHERE document_id = $1 ORDER BY version", doc_id)
+        return [version_dict(r) for r in rows]
+
+    async def _version(self, conn, okey: str, doc_id: uuid.UUID, version: int | None):
+        d = await self._owned_doc(conn, okey, doc_id)
+        v = d["current_version"] if version is None else version
+        row = await conn.fetchrow("SELECT * FROM document_versions WHERE document_id = $1 AND version = $2", doc_id, v)
+        if row is None:
+            raise ApiError(404, "version_not_found")
+        return d, row
+
+    async def open_content(self, subject: str, doc_id: uuid.UUID, version: int, cid: str) -> tuple[dict, AsyncIterator[bytes]]:
+        okey = owner_key(subject)
+        async with self.db.acquire() as conn:
+            d, row = await self._version(conn, okey, doc_id, version)
+        if d["state"] == "purged":
+            raise ApiError(404, "version_not_found")
+        if row["integrity"] != "ok" or d["state"] == "quarantined":
+            raise ApiError(409, "document_quarantined")
+        sha = row["sha256"]
+        if not self.store.exists(okey, sha):
+            await self.quarantine_blob(okey, sha, "missing", cid)
+            raise ApiError(409, "content_unavailable")
+
+        async def stream() -> AsyncIterator[bytes]:
+            # Verify while streaming; the LAST chunk is released only after the digest matches, so a corrupted
+            # file is never delivered complete (the client sees a truncated transfer).
+            digest, held = hashlib.sha256(), None
+            it = self.store.iter_file(okey, sha)
+            while True:
+                chunk = await asyncio.to_thread(next, it, b"")
+                if not chunk:
+                    break
+                digest.update(chunk)
+                if held is not None:
+                    yield held
+                held = chunk
+            if digest.hexdigest() != sha:
+                await self.quarantine_blob(okey, sha, "corrupted", cid)
+                raise IntegrityFailure(sha)
+            if held is not None:
+                yield held
+        return version_dict(row), stream()
+
+    async def integrity_report(self, subject: str, doc_id: uuid.UUID, version: int | None, cid: str) -> dict:
+        okey = owner_key(subject)
+        async with self.db.acquire() as conn:
+            _, row = await self._version(conn, okey, doc_id, version)
+        sha, computed, status = row["sha256"], None, "ok"
+        try:
+            computed = await self.store.hash_file(okey, sha)
+            if computed != sha:
+                status = "corrupted"
+        except BlobMissing:
+            status = "missing"
+        if status != "ok":
+            await self.quarantine_blob(okey, sha, status, cid)
+        else:
+            async with self.db.tx() as conn:
+                await conn.execute("UPDATE blobs SET last_verified_at = now() WHERE owner_key = $1 AND sha256 = $2 "
+                                   "AND verify_status = 'ok'", okey, sha)
+        return {"document_id": str(doc_id), "version": row["version"], "expected_sha256": sha,
+                "computed_sha256": computed, "status": status, "checked_at": iso(now())}
+
+    async def events(self, subject: str, after: int, limit: int) -> dict:
+        async with self.db.acquire() as conn:
+            rows = await conn.fetch("SELECT * FROM outbox WHERE owner_key = $1 AND seq > $2 ORDER BY seq LIMIT $3",
+                                    owner_key(subject), after, limit)
+        items = [{"seq": r["seq"], "type": r["event_type"], "occurred_at": iso(r["occurred_at"]),
+                  "document_id": str(r["document_id"]), "version": r["version"], "correlation_id": r["correlation_id"],
+                  "data": json.loads(r["data"]) if isinstance(r["data"], str) else r["data"]} for r in rows]
+        return {"items": items, "last_seq": items[-1]["seq"] if items else after}
+
+    async def stats(self, ingestion_allowed: bool) -> dict:
+        async with self.db.acquire() as conn:
+            states = {r["state"]: r["n"] for r in await conn.fetch("SELECT state, count(*) AS n FROM documents GROUP BY state")}
+            integ = {r["verify_status"]: r["n"] for r in await conn.fetch(
+                "SELECT verify_status, count(*) AS n FROM blobs GROUP BY verify_status")}
+            versions = await conn.fetchval("SELECT count(*) FROM document_versions")
+            blobs = await conn.fetchval("SELECT count(*) FROM blobs")
+            used = await self._used_bytes(conn)
+        s = self.settings
+        return {"generated_at": iso(now()),
+                "documents": {k: int(states.get(k, 0)) for k in ("stored", "archived", "deleted", "purged", "quarantined")},
+                "versions": int(versions), "blobs": int(blobs), "stored_bytes": used,
+                "quota_bytes": s.storage_quota_bytes, "max_document_bytes": s.max_document_bytes,
+                "retention_days": s.retention_days, "ingestion_allowed": ingestion_allowed,
+                "integrity": {k: int(integ.get(k, 0)) for k in ("ok", "corrupted", "missing")}}
+
+    async def consistency(self) -> dict:
+        """Read-only consistency report between metadata and files (no changes)."""
+        files = {(o, h) for o, h, _ in self.store.object_files()}
+        async with self.db.acquire() as conn:
+            rows = await conn.fetch("SELECT owner_key, sha256, ref_count, verify_status FROM blobs")
+            refs = {(r["owner_key"], r["sha256"]): r["n"] for r in await conn.fetch(
+                "SELECT owner_key, sha256, count(*) AS n FROM document_versions GROUP BY owner_key, sha256")}
+        meta = {(r["owner_key"], r["sha256"]) for r in rows}
+        bad_refs = [r["sha256"] for r in rows if r["ref_count"] != refs.get((r["owner_key"], r["sha256"]), 0)]
+        missing = sorted(h for (o, h) in meta - files)
+        report = {"files": len(files), "blobs": len(meta), "files_without_metadata": len(files - meta),
+                  "metadata_without_file": len(missing),
+                  "metadata_without_file_flagged": sum(1 for r in rows if (r["owner_key"], r["sha256"]) not in files
+                                                       and r["verify_status"] == "missing"),
+                  "ref_count_mismatches": len(bad_refs), "tmp_files": len(list(self.store.tmp_dir.glob("*.part")))}
+        report["consistent"] = (report["files_without_metadata"] == 0 and report["ref_count_mismatches"] == 0
+                                and report["metadata_without_file"] == report["metadata_without_file_flagged"])
+        return report
+
+    # ================================================================ writes (gated by the API layer)
+    async def patch(self, subject: str, doc_id: uuid.UUID, patch: MetadataPatch, cid: str) -> dict:
+        okey, changes = owner_key(subject), patch.model_dump(exclude_none=True)
+        if not changes:
+            raise ApiError(422, "invalid_metadata", "sin cambios")
+        async with self.db.tx() as conn:
+            d = await self._owned_doc(conn, okey, doc_id, lock=True)
+            if d["state"] == "purged":
+                raise ApiError(409, "invalid_transition", "estado purged")
+            sets, args = [], [doc_id]
+            for k, v in changes.items():
+                args.append(json.dumps(v) if k == "tags" else v)
+                sets.append(f"{k} = ${len(args)}" + ("::jsonb" if k == "tags" else ""))
+            args.append(now())
+            await conn.execute(f"UPDATE documents SET {', '.join(sets)}, updated_at = ${len(args)} WHERE id = $1", *args)
+            await self._audit(conn, subject, "document.updated", cid, doc_id, None, {"fields": sorted(changes)})
+            await self._event(conn, "document.updated", okey, doc_id, cid, None, {"fields": sorted(changes)})
+            d = await conn.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
+            return document_dict(d, await self._current(conn, d))
+
+    async def transition(self, subject: str, doc_id: uuid.UUID, action: str, cid: str) -> dict:
+        okey, ts = owner_key(subject), now()
+        rejected: tuple[str, dict, ApiError] | None = None
+        async with self.db.tx() as conn:
+            d = await self._owned_doc(conn, okey, doc_id, lock=True)
+            try:
+                target = next_state(action, d["state"], d["legal_hold"])
+            except InvalidTransition:
+                rejected = ("invalid", {"action": action, "state": d["state"]},
+                            ApiError(409, "invalid_transition", f"{action} desde {d['state']}"))
+            except LegalHold:
+                rejected = ("legal_hold", {"action": action, "state": d["state"], "legal_hold": True},
+                            ApiError(409, "legal_hold"))
+            if rejected is None:
+                return await self._apply_transition(conn, subject, okey, d, action, target, ts, cid)
+        # outside the (empty) transaction: the rejection itself must be audited and committed
+        async with self.db.tx() as conn:
+            await self._audit(conn, subject, "document.transition_rejected", cid, doc_id, None, rejected[1])
+        raise rejected[2]
+
+    async def _apply_transition(self, conn, subject, okey, d, action, target, ts, cid) -> dict:
+        doc_id = d["id"]
+        if action == "release":
+            rows = await conn.fetch("SELECT DISTINCT sha256 FROM document_versions WHERE document_id = $1", doc_id)
+            for r in rows:
+                try:
+                    good = await self.store.hash_file(okey, r["sha256"]) == r["sha256"]
+                except BlobMissing:
+                    good = False
+                if not good:
+                    raise ApiError(409, "integrity_still_failing")
+            for r in rows:
+                await conn.execute("UPDATE blobs SET verify_status = 'ok', last_verified_at = $3 "
+                                   "WHERE owner_key = $1 AND sha256 = $2", okey, r["sha256"], ts)
+            await conn.execute("UPDATE document_versions SET integrity = 'ok' WHERE document_id = $1", doc_id)
+        deleted_at = ts if target == "deleted" else None
+        purge_after = ts + timedelta(days=self.settings.retention_days) if target == "deleted" else None
+        await conn.execute("UPDATE documents SET state = $2, updated_at = $3, deleted_at = $4, purge_after = $5 "
+                           "WHERE id = $1", doc_id, target, ts, deleted_at, purge_after)
+        await self._audit(conn, subject, EVENT_FOR_ACTION[action], cid, doc_id, None, {"from": d["state"], "to": target})
+        await self._event(conn, EVENT_FOR_ACTION[action], okey, doc_id, cid, None, {"state": target})
+        d = await conn.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
+        return document_dict(d, await self._current(conn, d))
+
+    # ================================================================ integrity / retention (system)
+    async def quarantine_blob(self, okey: str, sha: str, status: str, cid: str) -> None:
+        self.counters["integrity_failures"] += 1
+        log.warning("integrity failure: blob %s… is %s", sha[:12], status)
+        async with self.db.tx() as conn:
+            await conn.execute("UPDATE blobs SET verify_status = $3, last_verified_at = now() "
+                               "WHERE owner_key = $1 AND sha256 = $2", okey, sha, status)
+            rows = await conn.fetch("UPDATE document_versions SET integrity = 'quarantined' WHERE owner_key = $1 "
+                                    "AND sha256 = $2 RETURNING document_id, version", okey, sha)
+            for r in rows:
+                d = await conn.fetchrow("SELECT state FROM documents WHERE id = $1 FOR UPDATE", r["document_id"])
+                await self._audit(conn, "system:integrity", "document.integrity_failed", cid, r["document_id"],
+                                  r["version"], {"sha256": sha, "status": status})
+                await self._event(conn, "document.integrity_failed", okey, r["document_id"], cid, r["version"],
+                                  {"sha256": sha, "status": status})
+                if d["state"] in ("stored", "archived"):
+                    await conn.execute("UPDATE documents SET state = 'quarantined', updated_at = now() WHERE id = $1",
+                                       r["document_id"])
+                    await self._audit(conn, "system:integrity", "document.quarantined", cid, r["document_id"], None,
+                                      {"from": d["state"]})
+                    await self._event(conn, "document.quarantined", okey, r["document_id"], cid, None,
+                                      {"state": "quarantined"})
+
+    async def purge_due(self, cid: str, limit: int = 50) -> int:
+        async with self.db.acquire() as conn:
+            ids = [r["id"] for r in await conn.fetch(
+                "SELECT id FROM documents WHERE state = 'deleted' AND NOT legal_hold AND purge_after <= now() "
+                "ORDER BY purge_after LIMIT $1", limit)]
+        done = 0
+        for doc_id in ids:
+            done += await self._purge(doc_id, cid)
+        return done
+
+    async def _purge(self, doc_id: uuid.UUID, cid: str) -> int:
+        async with self.db.tx() as conn:
+            d = await conn.fetchrow("SELECT * FROM documents WHERE id = $1 FOR UPDATE", doc_id)
+            if d is None or d["state"] != "deleted" or d["legal_hold"] or d["purge_after"] > now():
+                return 0
+            okey = d["owner_key"]
+            shas = [r["sha256"] for r in await conn.fetch(
+                "DELETE FROM document_versions WHERE document_id = $1 RETURNING sha256", doc_id)]
+            to_unlink = []
+            for sha in sorted(set(shas)):
+                await conn.execute("SELECT pg_advisory_xact_lock($1)", _lock_key(okey, sha))
+                ref = await conn.fetchval("UPDATE blobs SET ref_count = ref_count - $3 WHERE owner_key = $1 AND sha256 = $2 "
+                                          "RETURNING ref_count", okey, sha, shas.count(sha))
+                if ref == 0:
+                    await conn.execute("DELETE FROM blobs WHERE owner_key = $1 AND sha256 = $2", okey, sha)
+                    to_unlink.append(sha)
+            await conn.execute("UPDATE documents SET state = 'purged', title = '', tags = '[]'::jsonb, current_version = 0, "
+                               "purged_at = now(), updated_at = now() WHERE id = $1", doc_id)
+            await self._audit(conn, "system:retention", "document.purged", cid, doc_id, None,
+                              {"versions": len(shas), "blobs_removed": len(to_unlink)})
+            await self._event(conn, "document.purged", okey, doc_id, cid, None, {"state": "purged"})
+            for sha in to_unlink:  # unlink while the advisory locks are still held
+                self.store.delete(okey, sha)
+        self.counters["purged"] += 1
+        return 1
+
+    async def verify_due(self, cid: str, limit: int = 20) -> dict:
+        s = self.settings
+        async with self.db.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT owner_key, sha256 FROM blobs WHERE verify_status = 'ok' AND (last_verified_at IS NULL OR "
+                "last_verified_at < now() - make_interval(secs => $1)) ORDER BY last_verified_at NULLS FIRST LIMIT $2",
+                s.verify_interval_s, limit)
+        result = {"checked": 0, "failed": 0}
+        for r in rows:
+            okey, sha = r["owner_key"], r["sha256"]
+            try:
+                ok = await self.store.hash_file(okey, sha, s.verify_rate_mib_s * 1024 * 1024) == sha
+                status = "ok" if ok else "corrupted"
+            except BlobMissing:
+                status = "missing"
+            result["checked"] += 1
+            if status == "ok":
+                async with self.db.tx() as conn:
+                    await conn.execute("UPDATE blobs SET last_verified_at = now() WHERE owner_key = $1 AND sha256 = $2",
+                                       okey, sha)
+            else:
+                result["failed"] += 1
+                await self.quarantine_blob(okey, sha, status, cid)
+        return result
+
+    async def reconcile(self, cid: str, grace_s: float, not_after: float | None = None) -> dict:
+        """Repair metadata/file divergence left by crashes: stale tmp files, orphan files, missing files.
+
+        Only files last modified before the cutoff are touched: min(now - grace_s, not_after). At start-up
+        not_after is the process start time, so uploads that began after start-up are never affected.
+        """
+        report = {"tmp_removed": 0, "orphans_removed": 0, "missing_flagged": 0}
+        cutoff = time.time() - grace_s
+        if not_after is not None:
+            cutoff = min(cutoff, not_after)
+        for p in self.store.stale_tmp_files(cutoff):
+            self.store.discard(p)
+            report["tmp_removed"] += 1
+        for okey, sha, path in list(self.store.object_files()):
+            try:
+                if path.stat().st_mtime >= cutoff:
+                    continue
+            except FileNotFoundError:
+                continue
+            async with self.db.tx() as conn:
+                await conn.execute("SELECT pg_advisory_xact_lock($1)", _lock_key(okey, sha))
+                exists = await conn.fetchval("SELECT 1 FROM blobs WHERE owner_key = $1 AND sha256 = $2", okey, sha)
+                if not exists:
+                    self.store.delete(okey, sha)
+                    await self._audit(conn, "system:reconcile", "blob.orphan_removed", cid, None, None, {"sha256": sha})
+                    report["orphans_removed"] += 1
+        async with self.db.acquire() as conn:
+            rows = await conn.fetch("SELECT owner_key, sha256 FROM blobs WHERE verify_status = 'ok'")
+        for r in rows:
+            if not self.store.exists(r["owner_key"], r["sha256"]):
+                await self.quarantine_blob(r["owner_key"], r["sha256"], "missing", cid)
+                report["missing_flagged"] += 1
+        self.counters["orphans_removed"] += report["orphans_removed"]
+        self.counters["tmp_removed"] += report["tmp_removed"]
+        return report

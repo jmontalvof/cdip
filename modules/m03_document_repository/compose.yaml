@@ -1,0 +1,132 @@
+# M03 Document Repository — independent Compose file, included by the root docker-compose.yml. CR-0006.
+# Deploy/restart M03 alone:  docker compose -p cdip up -d --build cdip-m03-db cdip-m03
+# - No host ports (D4): consumed by CDIP modules over cdip-net only.
+# - Own PostgreSQL (D1) reachable ONLY on the internal network cdip-m03-internal (internal: true).
+# - Own content-addressed volume (D2). No depends_on: M03 starts and serves health even if its DB or M00 is down.
+# - Writes are blocked in code until M14 (policy.INGESTION_ALLOWED = False); not configurable here.
+services:
+  cdip-m03:
+    build:
+      context: ../..
+      dockerfile: modules/m03_document_repository/Dockerfile
+    image: cdip-m03:0.1.0
+    container_name: cdip-m03
+    hostname: cdip-m03
+    environment:
+      CDIP_M03_ENVIRONMENT: dev
+      CDIP_M03_BIND_HOST: 0.0.0.0
+      CDIP_M03_ALLOW_NON_LOOPBACK_BIND: "true"
+      CDIP_M03_PORT: "8000"
+      CDIP_M03_CORE_URL: http://cdip-core:8000
+      CDIP_M03_PUBLIC_BASE_URL: http://cdip-m03:8000
+      CDIP_M03_SELF_REGISTER: "true"
+      CDIP_M03_REGISTRATION_INTERVAL_S: "15"
+      CDIP_M03_CORE_POLL_INTERVAL_S: "10"
+      CDIP_M03_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+      CDIP_M03_DB_HOST: cdip-m03-db
+      CDIP_M03_DB_NAME: cdip_m03
+      CDIP_M03_DB_USER: cdip_m03_app
+      CDIP_M03_DB_PASSWORD_FILE: /run/secrets/cdip_m03_db_app_password
+      CDIP_M03_BLOB_ROOT: /var/lib/cdip-m03/blobs
+      # Approved limits (D5), configurable: 100 MiB per document, 20 GiB quota, 30 days before purge.
+      CDIP_M03_MAX_DOCUMENT_BYTES: "104857600"
+      CDIP_M03_STORAGE_QUOTA_BYTES: "21474836480"
+      CDIP_M03_RETENTION_DAYS: "30"
+      CDIP_M03_MIN_FREE_BYTES: "10737418240"
+      CDIP_M03_LOG_LEVEL: INFO
+    secrets:
+      - cdip_registration_token
+      - cdip_m03_db_app_password
+    volumes:
+      - cdip-m03-blobs:/var/lib/cdip-m03/blobs
+    networks:
+      - cdip-net
+      - cdip-m03-internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 320M
+          pids: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  cdip-m03-db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    container_name: cdip-m03-db
+    hostname: cdip-m03-db
+    user: "70:70"
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=20", "-c", "password_encryption=scram-sha-256"]
+    environment:
+      POSTGRES_USER: cdip_m03_admin
+      POSTGRES_DB: cdip_m03
+      POSTGRES_PASSWORD_FILE: /run/secrets/cdip_m03_db_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust --data-checksums"
+    secrets:
+      - cdip_m03_db_admin_password
+      - cdip_m03_db_app_password
+    volumes:
+      - cdip-m03-db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - cdip-m03-internal
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70,mode=0775
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-U", "cdip_m03_admin", "-d", "cdip_m03"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+          pids: 100
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-net:
+    name: cdip-net
+    driver: bridge
+  cdip-m03-internal:
+    name: cdip-m03-internal
+    driver: bridge
+    internal: true
+
+volumes:
+  cdip-m03-blobs:
+    name: cdip-m03-blobs
+  cdip-m03-db-data:
+    name: cdip-m03-db-data
+
+secrets:
+  cdip_registration_token:
+    file: ../../secrets/cdip_registration_token
+  cdip_m03_db_admin_password:
+    file: ../../secrets/cdip_m03_db_admin_password
+  cdip_m03_db_app_password:
+    file: ../../secrets/cdip_m03_db_app_password

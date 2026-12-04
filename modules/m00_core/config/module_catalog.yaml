@@ -12,7 +12,7 @@ modules:
   - {id: M00, slug: core, name: Core, status: implemented, reserved_namespace: core}
   - {id: M01, slug: dashboard, name: Dashboard, status: implemented, reserved_namespace: dashboard}
   - {id: M02, slug: cognitive-assistant, name: Cognitive Assistant, status: implemented, reserved_namespace: assistant}
-  - {id: M03, slug: document-repository, name: Document Repository, status: planned, reserved_namespace: documents}
+  - {id: M03, slug: document-repository, name: Document Repository, status: implemented, reserved_namespace: documents}
   - {id: M04, slug: document-intelligence, name: Document Intelligence, status: planned, reserved_namespace: docintel}
   - {id: M05, slug: vector-engine, name: Vector Engine, status: planned, reserved_namespace: vectors}
   - {id: M06, slug: semantic-search, name: Semantic Search, status: planned, reserved_namespace: search}

@@ -56,6 +56,19 @@
 | Exposición | Solo `127.0.0.1:17000-17002`; acceso remoto por túnel SSH | `test_every_service_is_hardened_and_cdip_owned` |
 | Aislamiento | Sin `depends_on`; M02 sigue sirviendo con M00 o M01 caídos, y M01 con M02 caído | `scripts/m02_isolation_check.sh`, `test_m02_isolated_from_m00_failure_and_reregisters_after_restart` |
 
+## 2quater. Controles añadidos en la fase M03 (CR-0006)
+
+| Control | Implementación | Prueba |
+|---|---|---|
+| Escrituras bloqueadas hasta M14 | `policy.INGESTION_ALLOWED = False` en código; 7 rutas de escritura con 403 `ingestion_disabled` antes de leer el cuerpo o tocar la base de datos; sin variable de entorno que lo cambie | `test_every_write_route_returns_403_without_touching_database_or_body`, E2E `test_operational_writes_are_blocked_fail_closed`, `test_m03_is_isolated_and_writes_are_not_configurable` |
+| Validación real de PDF | Cabecera en el byte 0, `%%EOF` final y análisis pypdf en un subproceso con `-I` y límites de memoria, CPU, ficheros y escritura | `test_pdf_validation_by_content_not_extension` (12 casos), `test_sandbox_enforces_time_and_memory_limits` |
+| Contenido activo | Solo detectado y reportado (`active_content`); nunca se ejecuta, renderiza ni extrae; descarga como adjunto con `CSP: sandbox` | `test_active_content_is_reported_never_executed`, `test_upload_persists_and_reads_back_byte_identical` |
+| Path traversal | Rutas derivadas solo de digests hexadecimales validados; nombres de fichero saneados y solo para mostrarse | `test_blob_addresses_are_derived_only_from_validated_digests`, `test_filenames_are_sanitised_and_never_paths` |
+| Aislamiento entre usuarios | Lecturas limitadas al propietario (404 sin revelar existencia); duplicados detectados solo por propietario | `test_duplicates_detected_per_owner_never_across_owners` |
+| Base de datos | Instancia propia en red interna; rol sin privilegios ni `CONNECT` a otras bases; SCRAM; checksums de datos; auditoría de solo inserción; versiones inmutables | `test_least_privilege_immutability_and_append_only_audit`, E2E `test_database_is_unreachable_from_the_shared_network` |
+| Integridad | SHA-256 al escribir, al leer (el último bloque se retiene hasta verificar) y periódico; cuarentena automática | `test_corruption_is_detected_on_read_never_delivered_and_quarantined`, `test_missing_file_and_periodic_verification` |
+| Sin envío externo | M03 no hace llamadas salientes salvo a M00; base de datos en red sin salida | `test_compose_resolved.py` |
+
 ## 3. Riesgos conocidos y pendientes
 
 - **Sin IAM todavía (M14).** El token de registro es un secreto compartido para la máquina, no identidad de usuario.
