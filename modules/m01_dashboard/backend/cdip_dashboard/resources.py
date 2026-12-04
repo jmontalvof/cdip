@@ -1,7 +1,7 @@
 """Real resource usage of the cdip-m01 container itself, read from its own cgroup v2.
 
-This is the only authorised resource source available to M01 today. Platform-wide resource
-metrics belong to M12 (not implemented) and are reported as NOT_IMPLEMENTED.
+Platform-wide resource metrics are integrated into M01 itself (CR-0007, phase H); until then they are reported as
+NOT_IMPLEMENTED, never estimated.
 """
 
 from __future__ import annotations

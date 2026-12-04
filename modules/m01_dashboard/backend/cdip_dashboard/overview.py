@@ -1,4 +1,4 @@
-"""Builds the dashboard.overview@1.0.0 snapshot from M00 data only.
+"""Builds the dashboard.overview@2.0.0 snapshot from M00 data only (CR-0007: one node per catalog module).
 
 Honesty rules (enforced here and by the contract):
   * modules that are 'planned' in M00's catalog are NOT_IMPLEMENTED, never healthy;
@@ -23,7 +23,8 @@ from .events import EventLog
 from .i18n_es import label, m00_text, module_ref
 from .resources import CgroupReader
 
-CATALOG_SIZE = 17
+# CR-0007: the catalog has 8 modules; used only until the first catalog from M00 is received.
+CATALOG_FALLBACK = ["M00", "M01", "M02", "M03", "M04", "M05", "M07", "M14"]
 PROCESSING_STATES = {"discovered", "registered", "starting", "stopping"}
 
 
@@ -140,7 +141,7 @@ class OverviewBuilder:
             health_by_id = {m["module_id"]: m for m in data["aggregate"]["modules"]}
             health_by_id["M00"] = {"status": data["aggregate"]["core"]["status"], "detail": "core"}
         out = []
-        ids = [e["id"] for e in catalog] or [f"M{i:02d}" for i in range(CATALOG_SIZE)]
+        ids = [e["id"] for e in catalog] or list(CATALOG_FALLBACK)
         names = {e["id"]: e for e in catalog}
         for mid in ids:
             entry = names.get(mid, {"id": mid, "name": mid, "slug": "", "status": "unknown"})
@@ -192,7 +193,7 @@ class OverviewBuilder:
             return usage["cpu_percent"], "%", "uso de CPU del contenedor", "AVAILABLE", "cgroup v2 (cdip-m01)"
         if data is None:
             return None, None, "núcleo no disponible", "UNAVAILABLE", src
-        if src == "core.safety.guardrails" or src == "core.safety.harness":
+        if src == "core.safety.guardrails":
             ns = src.rsplit(".", 1)[1]
             prov = data["safety"]["providers"][ns]
             return (data["safety"]["mode"].upper(), None,
@@ -218,7 +219,7 @@ class OverviewBuilder:
     def _resources(self) -> dict[str, Any]:
         snap = self.cgroup.snapshot() if self.cgroup else None
         return {"self": snap, "platform": {"status": "NOT_IMPLEMENTED",
-                                           "detail": f"{module_ref('M12')} no implementado: no hay fuente autorizada"}}
+                                           "detail": "Recursos de todos los servicios: pendiente de integración en el panel (fase H)"}}
 
     # ------------------------------------------------------------------ events
     def _record_reachability(self, reachable: bool, error: str | None) -> None:

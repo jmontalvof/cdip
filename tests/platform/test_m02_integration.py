@@ -112,7 +112,7 @@ def test_m02_registers_in_real_m00_and_reports_honest_availability(tmp_path):
         portal = httpx.get(f"{m02.url}/api/v1/portal").json()
         assert list(Draft202012Validator(SCHEMA).iter_errors(portal)) == []
         assert portal["availability_checked"] is True and portal["summary"] == {"available": 0, "total": 13}
-        assert {f["reason"] for f in portal["features"]} == {"service_pending"}  # real M03–M16 are not deployed
+        assert {f["reason"] for f in portal["features"]} == {"service_pending"}  # real providers are not running in this test
         assert portal["security"] == {"uploads_allowed": False, "agent_execution_allowed": False}
         assert not INTERNAL.search(json.dumps(portal))
         assert httpx.get(f"{core.url}/api/v1/integration/safety").json()["mode"] == "fail_closed"

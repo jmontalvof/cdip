@@ -1,4 +1,4 @@
-// Types mirroring contract dashboard.overview@1.0.0 and dashboard.event@1.0.0 (owned by M01).
+// Types mirroring contract dashboard.overview@2.0.0 and dashboard.event@1.0.0 (owned by M01).
 
 export type VisualStatus = "HEALTHY" | "PROCESSING" | "DEGRADED" | "ERROR" | "NOT_IMPLEMENTED" | "UNKNOWN";
 export type IndicatorStatus = "AVAILABLE" | "NOT_IMPLEMENTED" | "UNAVAILABLE";

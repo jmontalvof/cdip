@@ -5,7 +5,7 @@ import {
   clampRefresh, layoutNodes, normalizeTheme, pan, routeFromHash, zoomAt,
 } from "./logic";
 
-const IDS = Array.from({ length: 17 }, (_, i) => `M${String(i).padStart(2, "0")}`);
+const IDS = ["M00", "M01", "M02", "M03", "M04", "M05", "M07", "M14"]; // CR-0007: 8-module catalog
 
 describe("refresh interval", () => {
   it("is always an integer between 1 and 10 seconds", () => {
@@ -46,17 +46,17 @@ describe("status presentation", () => {
 });
 
 describe("graph layout", () => {
-  it("places exactly 17 nodes with M00 once, at the centre", () => {
+  it("places exactly one node per catalog module with M00 once, at the centre", () => {
     const nodes = layoutNodes([...IDS, "M00", "M05"]);
-    expect(nodes).toHaveLength(17);
-    expect(new Set(nodes.map((n) => n.id)).size).toBe(17);
+    expect(nodes).toHaveLength(8);
+    expect(new Set(nodes.map((n) => n.id)).size).toBe(8);
     const core = nodes.filter((n) => n.id === "M00");
     expect(core).toHaveLength(1);
     expect(core[0]).toMatchObject({ x: 0, y: 0, central: true });
   });
-  it("puts the other 16 modules equidistant on a ring", () => {
+  it("puts the other 7 modules equidistant on a ring", () => {
     const ring = layoutNodes(IDS).filter((n) => !n.central);
-    expect(ring).toHaveLength(16);
+    expect(ring).toHaveLength(7);
     for (const n of ring) expect(Math.hypot(n.x, n.y)).toBeCloseTo(RING_RADIUS, 0);
   });
 });

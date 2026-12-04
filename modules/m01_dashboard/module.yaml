@@ -23,7 +23,7 @@ data:
 contracts:
   provides:
     - {name: dashboard.event, version: 1.0.0, path: contracts/dashboard/v1/event.schema.json}
-    - {name: dashboard.overview, version: 1.0.0, path: contracts/dashboard/v1/overview.schema.json}
+    - {name: dashboard.overview, version: 2.0.0, path: contracts/dashboard/v2/overview.schema.json}
   consumes:
     - core.health-report@^1.0
     - core.module-manifest@^1.0

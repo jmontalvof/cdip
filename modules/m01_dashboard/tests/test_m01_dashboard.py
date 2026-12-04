@@ -31,6 +31,7 @@ MODULE_DIR = Path(__file__).resolve().parents[1]
 TOKEN = secrets.token_urlsafe(32)
 SCHEMAS = {p.stem.replace(".schema", ""): json.loads(p.read_text())
            for p in (MODULE_DIR / "contracts/dashboard/v1").glob("*.schema.json")}
+SCHEMAS["overview"] = json.loads((MODULE_DIR / "contracts/dashboard/v2/overview.schema.json").read_text())  # CR-0007
 
 
 def validate(name: str, payload) -> list[str]:
@@ -88,7 +89,10 @@ def test_manifest_declares_exactly_its_contract_files():
     import yaml
     manifest = yaml.safe_load((MODULE_DIR / "module.yaml").read_text())
     declared = {p["path"] for p in manifest["contracts"]["provides"]}
-    assert declared == {str(p.relative_to(MODULE_DIR)) for p in MODULE_DIR.glob("contracts/*/v*/*.schema.json")}
+    files = {str(p.relative_to(MODULE_DIR)) for p in MODULE_DIR.glob("contracts/*/v*/*.schema.json")}
+    assert declared <= files
+    # files not declared may only be superseded, immutable older versions of a declared contract (CR-0007: overview v1)
+    assert {f for f in files - declared} == {"contracts/dashboard/v1/overview.schema.json"}
     assert all(c.startswith("dashboard.") for c in manifest["capabilities"])
     assert manifest["data"] == {"owns_schemas": [], "owns_buckets": []}
 
@@ -100,15 +104,14 @@ def test_overview_uses_only_real_data(static_dir):
         ov = c.get("/api/v1/overview").json()
     assert validate("overview", ov) == []
     assert ov["platform"] == {"name": "Cognitive Document Intelligence Platform", "acronym": "CDIP"}
-    assert len(ov["modules"]) == 17 and len({m["id"] for m in ov["modules"]}) == 17
+    assert len(ov["modules"]) == 8 and len({m["id"] for m in ov["modules"]}) == 8  # CR-0007
     status = {m["id"]: m["visual_status"] for m in ov["modules"]}
     assert status["M00"] == "HEALTHY"
-    assert all(status[f"M{i:02d}"] == "NOT_IMPLEMENTED" for i in range(1, 17))
+    assert all(status[m] == "NOT_IMPLEMENTED" for m in ("M01", "M02", "M03", "M04", "M05", "M07", "M14"))
     inds = {i["key"]: i for i in ov["indicators"]}
-    for key in ("documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total",
-                "active_agents", "ai_evals", "platform_resources"):
+    for key in ("documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total"):
         assert inds[key]["status"] == "NOT_IMPLEMENTED" and inds[key]["value"] is None, key
-    assert inds["guardrails"]["value"] == "FAIL_CLOSED" and inds["harness"]["value"] == "FAIL_CLOSED"
+    assert inds["guardrails"]["value"] == "FAIL_CLOSED" and "harness" not in inds  # CR-0007
     assert inds["services_status"]["value"] == "OK" and inds["contracts_registered"]["value"] == 23
     assert inds["m01_memory"]["status"] == "UNAVAILABLE" and inds["m01_memory"]["value"] is None
     assert ov["safety"]["mode"] == "fail_closed" and ov["safety"]["agent_execution_allowed"] is False
@@ -140,7 +143,7 @@ def test_m01_survives_m00_outage_and_recovers(static_dir):
         assert validate("overview", body) == []
         assert body["core"] == {**body["core"], "reachable": False, "status": "unreachable"}
         status = {m["id"]: m["visual_status"] for m in body["modules"]}
-        assert status["M00"] == "ERROR" and {status[f"M{i:02d}"] for i in range(1, 17)} == {"UNKNOWN"}
+        assert status["M00"] == "ERROR" and {status[m] for m in ("M01", "M02", "M03", "M04", "M05", "M07", "M14")} == {"UNKNOWN"}
         assert all(i["value"] is None for i in body["indicators"] if i["source"].startswith("M00"))
         assert c.get("/health/live").status_code == 200
         ready = c.get("/health/ready").json()
@@ -396,12 +399,12 @@ def test_overview_texts_are_spanish_but_technical_values_unchanged(static_dir):
         ov = c.get("/api/v1/overview").json()
     assert validate("overview", ov) == []
     inds = {i["key"]: i for i in ov["indicators"]}
-    assert inds["ai_evals"]["label"] == "Evaluación de IA"
-    assert inds["ai_evals"]["detail"] == "Evaluación de IA (M13): no implementado"
-    assert inds["ai_evals"]["status"] == "NOT_IMPLEMENTED"           # contract value unchanged
+    assert inds["queries_total"]["label"] == "Consultas realizadas"
+    assert inds["queries_total"]["detail"] == "Motor RAG (M07): no implementado"
+    assert inds["queries_total"]["status"] == "NOT_IMPLEMENTED"      # contract value unchanged
     assert inds["guardrails"]["value"] == "FAIL_CLOSED"              # contract value unchanged (UI translates it)
-    assert "Motor de salvaguardas (M10)" in inds["guardrails"]["detail"]
-    assert "Monitorización y observabilidad (M12)" in ov["resources"]["platform"]["detail"]
+    assert "Motor RAG (M07)" in inds["guardrails"]["detail"]
+    assert "pendiente de integración en el panel" in ov["resources"]["platform"]["detail"]
     for m in ov["modules"]:
         assert not ENGLISH_TECH.search(m["detail"]), m["detail"]
     assert {m["visual_status"] for m in ov["modules"]} <= {"HEALTHY", "NOT_IMPLEMENTED", "DEGRADED", "PROCESSING"}
@@ -414,7 +417,7 @@ def test_backend_and_frontend_share_one_dictionary():
     source = (MODULE_DIR / "frontend/src/i18n/index.ts").read_text(encoding="utf-8")
     assert 'from "../../../i18n/es-ES.json"' in source
     d = i18n_es.dictionary()
-    assert d["locale"] == "es-ES" and sorted(d["modules"]) == [f"M{i:02d}" for i in range(17)]
+    assert d["locale"] == "es-ES" and sorted(d["modules"]) == ["M00", "M01", "M02", "M03", "M04", "M05", "M07", "M14"]
     assert i18n_es.m00_text("timeout after 2.0s") == "tiempo de espera agotado (2.0 s)"
     assert i18n_es.m00_text("unexpected text") == "«unexpected text»"
     assert i18n_es.label("lifecycle", "brand_new") == "brand_new"  # unknown values are never hidden

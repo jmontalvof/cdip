@@ -3,7 +3,7 @@ import dictionary from "../../i18n/es-ES.json";
 import { LOCALE, formatNumber, indicatorValue, label, m00Text, moduleName, moduleShortName, t } from "./i18n";
 import { STATUS_META, STATUS_ORDER } from "./logic";
 
-const IDS = Array.from({ length: 17 }, (_, i) => `M${String(i).padStart(2, "0")}`);
+const IDS = ["M00", "M01", "M02", "M03", "M04", "M05", "M07", "M14"]; // CR-0007: 8-module catalog
 
 describe("centralised es-ES dictionary (ADR-018)", () => {
   it("is es-ES and keeps the official platform name", () => {
@@ -12,14 +12,15 @@ describe("centralised es-ES dictionary (ADR-018)", () => {
     expect(dictionary.platform).toEqual({ name: "Cognitive Document Intelligence Platform", acronym: "CDIP" });
   });
 
-  it("names the 17 catalog modules in Spanish, by ID", () => {
+  it("names the 8 catalog modules in Spanish, by ID", () => {
     for (const id of IDS) {
       expect(moduleName(id)).not.toBe(id);
       expect(moduleShortName(id).length).toBeLessThanOrEqual(12);
     }
     expect(moduleName("M00")).toBe("Núcleo");
     expect(moduleName("M02")).toBe("Asistente cognitivo");
-    expect(moduleName("M10")).toBe("Motor de salvaguardas");
+    expect(moduleName("M07")).toBe("Motor RAG");
+    expect(moduleName("M14")).toBe("Seguridad e identidad");
     expect(moduleName("M99", "fallback")).toBe("fallback");
   });
 

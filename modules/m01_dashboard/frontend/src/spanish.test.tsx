@@ -6,12 +6,13 @@ import { ModuleGraph } from "./components/ModuleGraph";
 import { AssistantDrawer, EventsPanel, IndicatorCards, Sidebar, StatusPanel, TopBar } from "./components/Panels";
 import type { DashboardEvent, ModuleView, Overview } from "./types";
 
-const CATALOG = ["Core", "Dashboard", "Cognitive Assistant", "Document Repository", "Document Intelligence", "Vector Engine",
-  "Semantic Search", "Cognitive RAG", "Knowledge Graph", "Agent Harness", "Guardrails Engine", "LLM Gateway",
-  "Agent Monitor & Observability", "AI Evals", "Security & IAM", "Reports", "PDF Viewer"];
+// CR-0007: the 8-module catalog, with M00's English names
+const CATALOG: [string, string][] = [["M00", "Core"], ["M01", "Dashboard"], ["M02", "Cognitive Assistant"],
+  ["M03", "Document Repository"], ["M04", "Document Intelligence"], ["M05", "Vector Engine"], ["M07", "Cognitive RAG"],
+  ["M14", "Security & IAM"]];
 
-const modules: ModuleView[] = CATALOG.map((name, i) => ({
-  id: `M${String(i).padStart(2, "0")}`, name, slug: name.toLowerCase(), catalog_status: i < 2 ? "implemented" : "planned",
+const modules: ModuleView[] = CATALOG.map(([id, name], i) => ({
+  id, name, slug: name.toLowerCase(), catalog_status: i < 2 ? "implemented" : "planned",
   registered: i < 2, state: i < 2 ? "running" : null, health: i < 2 ? "ok" : null,
   visual_status: i < 2 ? "HEALTHY" : "NOT_IMPLEMENTED", detail: i < 2 ? "operativo" : "pendiente de implementación",
 }));
@@ -23,15 +24,15 @@ const overview = {
   registration: { status: "registered", detail: "registrado" },
   modules,
   indicators: [
-    { key: "guardrails", label: "Salvaguardas", category: "seguridad", provider_module: "M10", status: "AVAILABLE", value: "FAIL_CLOSED", unit: null, source: "M00" },
+    { key: "guardrails", label: "Salvaguardas", category: "seguridad", provider_module: "M07", status: "AVAILABLE", value: "FAIL_CLOSED", unit: null, source: "M00" },
     { key: "services_status", label: "Estado de los servicios", category: "servicios", provider_module: "M00", status: "AVAILABLE", value: "OK", unit: null, source: "M00" },
-    { key: "ai_evals", label: "Evaluación de IA", category: "cognitivo", provider_module: "M13", status: "NOT_IMPLEMENTED", value: null, unit: null, source: "M13" },
+    { key: "queries_total", label: "Consultas realizadas", category: "cognitivo", provider_module: "M07", status: "NOT_IMPLEMENTED", value: null, unit: null, source: "M07" },
     { key: "x", label: "Indicador", category: "recursos", provider_module: "M01", status: "UNAVAILABLE", value: null, unit: null, source: "s" },
   ],
   safety: { mode: "fail_closed", agent_execution_allowed: false, default_policy_decision: "deny", retrieved_content_trust: "untrusted", providers: {} },
-  services: { overall: "ok", registered: 2, probed: 2, not_deployed: 15, by_status: {} },
+  services: { overall: "ok", registered: 2, probed: 2, not_deployed: 6, by_status: {} },
   resources: { self: { memory_bytes: 44040192, memory_limit_bytes: 201326592, cpu_percent: 0.5, pids: 23, source: "cgroup" },
-               platform: { status: "NOT_IMPLEMENTED", detail: "Monitorización y observabilidad (M12) no implementado" } },
+               platform: { status: "NOT_IMPLEMENTED", detail: "Recursos de todos los servicios: pendiente de integración en el panel (fase H)" } },
   refresh: { min_s: 1, max_s: 10, default_s: 5 },
 } as unknown as Overview;
 
@@ -66,7 +67,7 @@ describe("M01 visible text is Spanish (es-ES)", () => {
   });
 
   it("shows Spanish module names, states and values", () => {
-    for (const s of ["Núcleo", "Panel administrativo", "Asistente cognitivo", "Motor de salvaguardas", "Visor de PDF",
+    for (const s of ["Núcleo", "Panel administrativo", "Asistente cognitivo", "Motor RAG", "Seguridad e identidad",
       "Operativo", "No implementado", "Bloqueo preventivo", "Denegar", "No confiable", "En ejecución", "Correcta",
       "Planificado", "Núcleo accesible", "Ciclo de vida", "No disponible"]) {
       expect(text, s).toContain(s);

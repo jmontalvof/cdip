@@ -4,27 +4,31 @@ Fuente de verdad: [`modules/m00_core/config/module_catalog.yaml`](modules/m00_co
 El Core rechaza el registro de cualquier módulo cuyo estado en el catálogo no sea `implemented`.
 
 Los nombres del catálogo son identificadores técnicos y no se traducen. Cada frontend muestra un nombre visible en
-español (es-ES, ADR-018) resuelto por ID; por ejemplo, M00 «Núcleo», M01 «Panel administrativo» y M02 «Asistente cognitivo».
+español (es-ES, ADR-018) resuelto por ID; por ejemplo, M00 «Núcleo» o M07 «Motor RAG».
 
-| ID | Módulo | Slug | Namespace reservado | Estado | Responsabilidad prevista |
-|---|---|---|---|---|---|
-| M00 | Core | `core` | `core.*` | **implemented** | Registro, descubrimiento, ciclo de vida, contratos, salud, correlación, validación de arquitectura |
-| M01 | Dashboard | `dashboard` | `dashboard.*` | **implemented** (CR-0001) | Panel administrativo: estado de la plataforma (consume la API de M00; M12 en el futuro) |
-| M02 | Cognitive Assistant | `cognitive-assistant` | `assistant.*` | **implemented** (CR-0004) | Portal del usuario final (DP-014 A): asistente conversacional, adjuntar uno o varios PDF, documentos, búsqueda, informes |
-| M03 | Document Repository | `document-repository` | `documents.*` | **implemented** (CR-0006) | Almacenamiento permanente de originales, versionado e integridad (sha256); escrituras bloqueadas hasta M14 |
-| M04 | Document Intelligence | `document-intelligence` | `docintel.*` | planned | Extracción de texto, tablas y layout, OCR |
-| M05 | Vector Engine | `vector-engine` | `vectors.*` | planned | Embeddings (BGE-M3) e índice vectorial (pgvector) |
-| M06 | Semantic Search | `semantic-search` | `search.*` | planned | Búsqueda textual, semántica e híbrida multidocumento |
-| M07 | Cognitive RAG | `cognitive-rag` | `rag.*` | planned | Hybrid RAG con citas verificables a documento y página |
-| M08 | Knowledge Graph | `knowledge-graph` | `graph.*` | planned | Extracción de entidades y relaciones, GraphRAG |
-| M09 | Agent Harness | `agent-harness` | `harness.*` | planned | Registro y ciclo de vida de agentes, herramientas, contexto, memoria, estado, checkpoints, presupuestos |
-| M10 | Guardrails Engine | `guardrails-engine` | `guardrails.*` | planned | Guardrails de entrada, ejecución y salida, DLP, prompt injection, validación de citas, HITL |
-| M11 | LLM Gateway | `llm-gateway` | `llm.*` | planned | Model Router, acceso a modelos locales y remotos, cuotas |
-| M12 | Agent Monitor & Observability | `agent-monitor` | `observability.*` | planned | Trazas, métricas y monitorización de agentes en tiempo real |
-| M13 | AI Evals | `ai-evals` | `evals.*` | planned | Evaluación offline y online (Ragas, DeepEval), hooks de evaluación |
-| M14 | Security & IAM | `security-iam` | `iam.*` | planned | Identidad, autenticación, autorización y auditoría |
-| M15 | Reports | `reports` | `reports.*` | planned | Informes y exportaciones |
-| M16 | PDF Viewer | `pdf-viewer` | `viewer.*` | planned | Visualización de PDF con resaltado de la cita en la página |
+**CR-0007 (2026-12-04): arquitectura definitiva de ocho módulos.** Se conservan los ID originales por trazabilidad.
+
+| ID | Módulo (catálogo) | Nombre visible | Slug | Namespace | Estado | Responsabilidad |
+|---|---|---|---|---|---|---|
+| M00 | Core | Núcleo | `core` | `core.*` | **implemented** | Registro, descubrimiento, ciclo de vida, contratos, salud, correlación y validación de arquitectura |
+| M01 | Dashboard | Panel administrativo | `dashboard` | `dashboard.*` | **implemented** | Portal administrativo, métricas reales, monitorización, logs y auditoría (absorbe M12) |
+| M02 | Cognitive Assistant | Asistente cognitivo | `cognitive-assistant` | `assistant.*` | **implemented** | Portal del usuario: chat, documentos, visor y editor PDF, versiones, comparación e informes (absorbe M15 y M16) |
+| M03 | Document Repository | Repositorio documental | `document-repository` | `documents.*` | **implemented** | Originales inmutables, versionado, integridad SHA-256 y ciclo de vida |
+| M04 | Document Intelligence | Inteligencia documental | `document-intelligence` | `docintel.*` | planned | Extracción por página, OCR, tablas, imágenes, estructura y fragmentación |
+| M05 | Vector Engine | Motor vectorial | `vector-engine` | `vectors.*` | planned | Embeddings locales (bge-m3), pgvector y búsqueda semántica, textual e híbrida (absorbe M06) |
+| M07 | Cognitive RAG | Motor RAG | `cognitive-rag` | `rag.*` | planned | RAG con Ollama local, citas verificables, salvaguardas y acceso a modelos (absorbe M10, M11 y M13) |
+| M14 | Security & IAM | Seguridad e identidad | `security-iam` | `iam.*` | planned | Autenticación, roles ADMINISTRADOR y USUARIO, sesiones, autorización y auditoría |
+
+**Retirados:**
+- M06 → M05;
+- M08 (grafo de conocimiento) y M09 (entorno agéntico) se eliminan;
+- M10 → M07 (salvaguardas) y M14 (controles de acceso);
+- M11 → M07;
+- M12 → M01;
+- M13 → pruebas de M07;
+- M15 y M16 → M02.
+
+Los contratos `harness.*` y `guardrails.*` publicados por M00 se conservan como historia inmutable, sin proveedor.
 
 ## Convenciones
 

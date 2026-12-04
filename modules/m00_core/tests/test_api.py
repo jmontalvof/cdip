@@ -58,7 +58,7 @@ def test_modules_catalog_and_discovery(client):
     assert client.get("/api/v1/modules/M00").json()["manifest"]["package"] == "cdip_core"
     assert client.get("/api/v1/modules/M07").status_code == 404
     catalog = client.get("/api/v1/catalog").json()["modules"]
-    assert len(catalog) == 17 and [m["id"] for m in catalog if m["registered"]] == ["M00"]
+    assert len(catalog) == 8 and [m["id"] for m in catalog if m["registered"]] == ["M00"]  # CR-0007
     assert client.get("/api/v1/discovery").json()["quarantined"] == []
 
 
@@ -124,7 +124,8 @@ def test_safety_is_fail_closed_without_providers(client):
     s = client.get("/api/v1/integration/safety").json()
     assert s["mode"] == "fail_closed" and s["agent_execution_allowed"] is False
     assert s["default_policy_decision"] == "deny" and s["retrieved_content_trust"] == "untrusted"
-    assert s["providers"]["guardrails"] == {"module_id": "M10", "registered": False, "state": "not_deployed", "available": False}
+    assert s["providers"]["guardrails"] == {"module_id": "M07", "registered": False, "state": "not_deployed", "available": False}  # CR-0007
+    assert sorted(s["providers"]) == ["guardrails", "iam", "llm"]
     assert len(s["contracts"]) == 18  # 10 harness.* + 8 guardrails.*
 
 

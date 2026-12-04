@@ -4,22 +4,23 @@ import { ModuleGraph } from "./components/ModuleGraph";
 import { IndicatorCards, Sidebar, TopBar, AssistantDrawer } from "./components/Panels";
 import type { Indicator, ModuleView, Overview } from "./types";
 
-const modules: ModuleView[] = Array.from({ length: 17 }, (_, i) => ({
-  id: `M${String(i).padStart(2, "0")}`, name: `Módulo ${i}`, slug: `m${i}`,
+const IDS = ["M00", "M01", "M02", "M03", "M04", "M05", "M07", "M14"]; // CR-0007
+const modules: ModuleView[] = IDS.map((id, i) => ({
+  id, name: `Módulo ${i}`, slug: `m${i}`,
   catalog_status: i < 2 ? "implemented" : "planned", registered: i < 2, state: i < 2 ? "running" : null,
   health: i < 2 ? "ok" : null, visual_status: i < 2 ? "HEALTHY" : "NOT_IMPLEMENTED", detail: "",
 }));
 
 describe("ModuleGraph", () => {
   const html = renderToString(<ModuleGraph modules={modules} onSelect={() => {}} />);
-  it("renders exactly 17 circular nodes and M00 only once", () => {
-    expect(html.match(/data-node="/g)).toHaveLength(17);
+  it("renders one circular node per module and M00 only once", () => {
+    expect(html.match(/data-node="/g)).toHaveLength(8);
     expect(html.match(/data-node="M00"/g)).toHaveLength(1);
-    expect(html.match(/class="node-circle"/g)).toHaveLength(17);
+    expect(html.match(/class="node-circle"/g)).toHaveLength(8);
   });
   it("encodes each node status", () => {
     expect(html.match(/data-status="HEALTHY"/g)).toHaveLength(2);
-    expect(html.match(/data-status="NOT_IMPLEMENTED"/g)).toHaveLength(15);
+    expect(html.match(/data-status="NOT_IMPLEMENTED"/g)).toHaveLength(6);
   });
   it("offers zoom and fullscreen controls", () => {
     for (const id of ["zoom-in", "zoom-out", "zoom-reset", "fullscreen"]) expect(html).toContain(`data-testid="${id}"`);
@@ -78,9 +79,9 @@ describe("shell", () => {
     expect(button).toContain('data-status="NOT_IMPLEMENTED"');
     expect(button).toContain("No implementado");
   });
-  it("lists the 17 catalog modules in the sidebar", () => {
+  it("lists the 8 catalog modules in the sidebar", () => {
     const html = renderToString(<Sidebar modules={modules} open current="dashboard" onNavigate={() => {}} />);
-    expect(html.match(/data-testid="nav-M\d\d"/g)).toHaveLength(17);
+    expect(html.match(/data-testid="nav-M\d\d"/g)).toHaveLength(8);
   });
   it("assistant placeholder offers no document input", () => {
     const html = renderToString(<AssistantDrawer open onClose={() => {}} safetyMode="fail_closed" assistantStatus="NOT_IMPLEMENTED" />);

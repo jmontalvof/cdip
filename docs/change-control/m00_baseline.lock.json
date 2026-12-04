@@ -1,6 +1,6 @@
 {
   "module": "M00",
-  "change_request": "CR-0006",
+  "change_request": "CR-0007",
   "files": {
     "docs/modules/M00_CORE.md": "aaf7503ba3676dad86fedd9c600ac659a49a9d0b89c1ee18adee86b4885b2f6e",
     "modules/m00_core/Dockerfile": "df0914f4ed91a99686be2f06483d9b6852952f8d4bc57e2ef14674dcd518bfa5",
@@ -13,14 +13,14 @@
     "modules/m00_core/backend/cdip_core/discovery.py": "dd016f345397d5d2183fe3925e1600187b2ad1d83dd9535a235ece5e1ad07402",
     "modules/m00_core/backend/cdip_core/health.py": "c022d2d453f79ad69d92603cb6b8719aae4cef97e9619ad90d6f6ff51c5237d1",
     "modules/m00_core/backend/cdip_core/ids.py": "17acdab73a2b59b3a7f0d3a40669bd8135ceae32a515c94f109078932d5df385",
-    "modules/m00_core/backend/cdip_core/integration.py": "903c18574f9d2ef8f0e80945a2391c863bdee97d889ab182147b0abe331acfe2",
+    "modules/m00_core/backend/cdip_core/integration.py": "01d70bcc8dd3c56f1181d9b34f7ef0b440e4cbc15cce2bcf3260f94a470d65f8",
     "modules/m00_core/backend/cdip_core/isolation.py": "62796d96fccd07fc14567f4d5ea3591fb23d698f9160feb19cbddb41adecb42e",
     "modules/m00_core/backend/cdip_core/lifecycle.py": "38b95e760fb16ca9d6547a5fb94d0a1c750c0a43a17f2f175ae4660dbe086a78",
     "modules/m00_core/backend/cdip_core/manifest.py": "89b52f352c3224a07574aad1f383c383ded85f4d765a521c9c0f66057c7c495a",
     "modules/m00_core/backend/cdip_core/metrics.py": "97c50334269dd1ec0797f54da8177a47c6dfb2ef935e0dd86416d9a941aac675",
     "modules/m00_core/backend/cdip_core/registry.py": "27ccd7661d93069b7b5e6cd8a536cbea2386725813774cd19d238a7c6c8126e2",
     "modules/m00_core/config/README.md": "9622f8bbdb286c694c163fd36dcd826fd00fb548971909b9ed0492aa97115923",
-    "modules/m00_core/config/module_catalog.yaml": "588c727fa9c1dc7385404d39be86013695b9148ed2e110db8dc1504fcf2c1ac3",
+    "modules/m00_core/config/module_catalog.yaml": "8ee35000f83d66ef11c3c2ceea5514babb16c7b278299fcba4e3e752ed444b14",
     "modules/m00_core/contracts/contracts.lock.json": "404f3566b6a22a4882540fa1f6c3b59a0f858521f65e10292cb5374e13c099c4",
     "modules/m00_core/contracts/core/v1/event-envelope.schema.json": "0ef56da8154e03dcad93f0eacb73613a79fca5bdaa8be3ea4ce8eb6a09f26746",
     "modules/m00_core/contracts/core/v1/execution-context.schema.json": "b27d3ebf14289f503f9df4d38d13ce494d6ab0b912e2fef3ccd0293094ad584f",
@@ -106,19 +106,19 @@
     "modules/m00_core/requirements-dev.txt": "3c3ad6730cf0c0417b77bae38e53c11fa8cd96a34f2f8956998bafc0aaf3ef17",
     "modules/m00_core/requirements.txt": "f728fc766681e16e4c37f94f9837b74c055068b9ceb4dafa50b5366c30a2dd0f",
     "modules/m00_core/tests/conftest.py": "d9870fa0a78fe7acb44836b8ccdede87025d3ee0b5d3ee6dde1a0eaf884fbe1c",
-    "modules/m00_core/tests/test_api.py": "f202337a7b611918a96155cf7a769f2765078c5d7949e150ed3d5a6566a971ad",
+    "modules/m00_core/tests/test_api.py": "dd731a804cd95dfd62b7b304cc9af63f7ed1dbee7d33edf6c47c559ee21d4889",
     "modules/m00_core/tests/test_config_ids.py": "3442cb67f59bc70e70a01345050814dc7ed409e6d20c7f3a8a3977ea54e32741",
     "modules/m00_core/tests/test_contracts.py": "b97153ba718c3c73a3bc9da15e2718a7f8259ac4db47dc1c1d3b17adb37cdb94",
-    "modules/m00_core/tests/test_discovery.py": "950d6fa36213d63aee300c522b6f11e1b3bb16ecf0cf549979b7b1dcd296f914",
-    "modules/m00_core/tests/test_health.py": "ecf23a32dd55fc63620e62c72c896a51a4bf225e594fdc5b60b07ab197831a0a",
-    "modules/m00_core/tests/test_registry.py": "fc557f22e58a6bd9c180581431cf1309c5c27dbbcec6c73fbfe50716fff0a878",
+    "modules/m00_core/tests/test_discovery.py": "1f280f1ec09369a9cf0f898ee19f5b21a819d3affc2f2b5c99034d4ecd1af0d5",
+    "modules/m00_core/tests/test_health.py": "3c9afd86c5184ac31a0ea107cc0807f240f30b31d1ea10acc4e25dda026f4452",
+    "modules/m00_core/tests/test_registry.py": "3e18b8c867303f1e3e9b7a6905fc5075f332feb278c782f9e159442e852256cd",
     "scripts/contracts_lock.py": "a6236b3bf1742595493804e2613b8eebd4420718974aeac04d2dad2d02849a02",
     "scripts/m00_baseline.py": "616c43215ad08e460699bf3ed662e438c06d0959d4442545b9f7d02a1eb5b3bf",
     "tests/platform/snapshots/openapi_paths.json": "1a49da42a007d4f30ed6ba337d0a6ab24af61eaa86728336951a262d96658315",
     "tests/platform/test_architecture.py": "d688775bf23942735479f4f8b12472f57b4657342e174435da5fd834624348e2",
     "tests/platform/test_m00_baseline.py": "8e29315415bd1495f86de6bdc29c66fa70373adae432b860bbb47b5f1f73a423",
     "tests/platform/test_protected_resources.py": "d9668ba01a3d4b3ef90321714bc2a85c74da27224db5f71956b6a21747c73ca1",
-    "tests/platform/test_security_and_regression.py": "17529aa80919f8541f6dd3d400537d6c157488b0459dfdac260c6d2ea8cc888c"
+    "tests/platform/test_security_and_regression.py": "8af837cee7d03d83b1950e98f6712583fc31f5ed2f3337f6b3d0b9efe5429649"
   },
   "history": [
     {
@@ -293,6 +293,22 @@
       "modified": [
         "modules/m00_core/config/module_catalog.yaml",
         "modules/m00_core/tests/test_discovery.py",
+        "modules/m00_core/tests/test_registry.py",
+        "tests/platform/test_security_and_regression.py"
+      ]
+    },
+    {
+      "change_request": "CR-0007",
+      "document": "docs/change-control/CR-0007-CONSOLIDATION-8-MODULES.md",
+      "at": "2026-12-04T17:56:59Z",
+      "added": [],
+      "removed": [],
+      "modified": [
+        "modules/m00_core/backend/cdip_core/integration.py",
+        "modules/m00_core/config/module_catalog.yaml",
+        "modules/m00_core/tests/test_api.py",
+        "modules/m00_core/tests/test_discovery.py",
+        "modules/m00_core/tests/test_health.py",
         "modules/m00_core/tests/test_registry.py",
         "tests/platform/test_security_and_regression.py"
       ]

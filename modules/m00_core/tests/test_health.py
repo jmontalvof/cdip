@@ -138,7 +138,7 @@ def test_planned_modules_reported_as_not_deployed_never_ok(registry, settings_fa
 
     report = _run(HealthAggregator(registry, _settings(settings_factory, tmp_path), probe).aggregate())
     assert report["modules"] == []
-    assert [m["module_id"] for m in report["not_deployed"]] == [f"M{i:02d}" for i in range(1, 17)]
+    assert [m["module_id"] for m in report["not_deployed"]] == ["M01", "M02", "M03", "M04", "M05", "M07", "M14"]  # CR-0007
     assert {m["status"] for m in report["not_deployed"]} == {"not_deployed"}
 
 

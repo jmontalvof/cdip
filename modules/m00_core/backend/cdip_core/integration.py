@@ -1,8 +1,8 @@
-"""Integration status for Agent Harness (M09) and Guardrails (M10).
+"""Integration status of the safety providers (CR-0007: guardrails and model access in M07, identity in M14).
 
-M00 does not implement harness or guardrail logic. It only:
-  * publishes the v1 integration contracts (harness.*, guardrails.*);
-  * guarantees, via the catalog's reserved namespaces, that only M09/M10 can provide those capabilities;
+M00 does not implement guardrail logic. It only:
+  * publishes the v1 integration contracts (harness.*, guardrails.*; kept unchanged as published history);
+  * guarantees, via the catalog's reserved namespaces, that capabilities are provided only by their owner;
   * reports the effective platform safety mode. Without a RUNNING guardrails provider the mode is
     ``fail_closed``: every consumer MUST deny agent execution, tool calls and LLM output release.
 This decision is deterministic and independent of any LLM.
@@ -16,8 +16,8 @@ from .contracts import ContractRegistry
 from .lifecycle import ModuleState
 from .registry import ModuleRegistry
 
-PROVIDERS = {"harness": "M09", "guardrails": "M10", "llm": "M11", "evals": "M13", "observability": "M12", "iam": "M14"}
-REQUIRED_FOR_AGENTS = ("harness", "guardrails", "iam")
+PROVIDERS = {"guardrails": "M07", "llm": "M07", "iam": "M14"}  # CR-0007
+REQUIRED_FOR_AGENTS = ("guardrails", "iam")
 
 
 def safety_status(registry: ModuleRegistry, contracts: ContractRegistry) -> dict[str, Any]:

@@ -29,49 +29,13 @@
       "name": "Motor vectorial",
       "short": "Vectores"
     },
-    "M06": {
-      "name": "Búsqueda semántica",
-      "short": "Búsqueda"
-    },
     "M07": {
-      "name": "Generación aumentada por recuperación",
-      "short": "Generación"
-    },
-    "M08": {
-      "name": "Grafo de conocimiento",
-      "short": "Grafo"
-    },
-    "M09": {
-      "name": "Entorno de control de agentes",
-      "short": "Agentes"
-    },
-    "M10": {
-      "name": "Motor de salvaguardas",
-      "short": "Salvaguardas"
-    },
-    "M11": {
-      "name": "Pasarela de modelos de lenguaje",
-      "short": "Modelos"
-    },
-    "M12": {
-      "name": "Monitorización y observabilidad",
-      "short": "Observación"
-    },
-    "M13": {
-      "name": "Evaluación de IA",
-      "short": "Evaluación"
+      "name": "Motor RAG",
+      "short": "RAG"
     },
     "M14": {
-      "name": "Seguridad e identidades",
+      "name": "Seguridad e identidad",
       "short": "Seguridad"
-    },
-    "M15": {
-      "name": "Informes",
-      "short": "Informes"
-    },
-    "M16": {
-      "name": "Visor de PDF",
-      "short": "Visor PDF"
     }
   },
   "values": {

@@ -11,18 +11,18 @@ from typing import Any
 
 import httpx
 
-NAMES = ["Core", "Dashboard", "Cognitive Assistant", "Document Repository", "Document Intelligence", "Vector Engine",
-         "Semantic Search", "Cognitive RAG", "Knowledge Graph", "Agent Harness", "Guardrails Engine", "LLM Gateway",
-         "Agent Monitor & Observability", "AI Evals", "Security & IAM", "Reports", "PDF Viewer"]
+# CR-0007: the 8-module catalog
+CATALOG = [("M00", "Core"), ("M01", "Dashboard"), ("M02", "Cognitive Assistant"), ("M03", "Document Repository"),
+           ("M04", "Document Intelligence"), ("M05", "Vector Engine"), ("M07", "Cognitive RAG"), ("M14", "Security & IAM")]
 
 
 class FakeCore:
     def __init__(self, m01_status: str = "implemented", token: str | None = None):
         self.up = True
         self.token = token
-        self.catalog = [{"id": f"M{i:02d}", "slug": n.lower().replace(" ", "-"), "name": n,
-                         "status": "implemented" if i == 0 else ("planned" if i > 1 else m01_status),
-                         "reserved_namespace": f"ns{i}"} for i, n in enumerate(NAMES)]
+        self.catalog = [{"id": mid, "slug": n.lower().replace(" ", "-"), "name": n,
+                         "status": "implemented" if mid == "M00" else ("planned" if mid != "M01" else m01_status),
+                         "reserved_namespace": f"ns{i}"} for i, (mid, n) in enumerate(CATALOG)]
         self.registered: dict[str, dict[str, Any]] = {
             "M00": {"id": "M00", "state": "running", "history": [
                 {"at": "2026-12-02T21:00:00Z", "from": "discovered", "to": "registered", "reason": "registered via discovery"}]}}
@@ -68,8 +68,7 @@ class FakeCore:
                                                 "not_deployed": len(not_dep), "by_status": {}}})
         if path == "/api/v1/integration/safety":
             prov = {ns: {"module_id": m, "registered": False, "state": "not_deployed", "available": False}
-                    for ns, m in {"harness": "M09", "guardrails": "M10", "llm": "M11", "evals": "M13",
-                                  "observability": "M12", "iam": "M14"}.items()}
+                    for ns, m in {"guardrails": "M07", "llm": "M07", "iam": "M14"}.items()}
             return self._json(200, {"mode": "fail_closed", "agent_execution_allowed": False,
                                     "default_policy_decision": "deny", "retrieved_content_trust": "untrusted",
                                     "critical_controls": "deterministic", "providers": prov, "contracts": []})

@@ -27,7 +27,7 @@ from cdip_dashboard.config import DashboardSettings
 REPO = Path(__file__).resolve().parents[2]
 CORE_DIR = REPO / "modules" / "m00_core"
 M01_DIR = REPO / "modules" / "m01_dashboard"
-OVERVIEW_SCHEMA = json.loads((M01_DIR / "contracts/dashboard/v1/overview.schema.json").read_text())
+OVERVIEW_SCHEMA = json.loads((M01_DIR / "contracts/dashboard/v2/overview.schema.json").read_text())
 TOKEN = secrets.token_urlsafe(32)
 
 
@@ -115,8 +115,7 @@ def test_m01_registers_in_real_m00_and_becomes_healthy(tmp_path, static_dir):
         # Expected state derived from the REAL catalog (CR-0004 activates M02): planned -> NOT_IMPLEMENTED;
         # implemented but not running in this test -> DEGRADED ("implementado pero no registrado"). Never HEALTHY.
         catalog = {m["id"]: m["status"] for m in yaml.safe_load((CORE_DIR / "config/module_catalog.yaml").read_text())["modules"]}
-        for i in range(2, 17):
-            mid = f"M{i:02d}"
+        for mid in [m for m in catalog if m not in ("M00", "M01")]:  # CR-0007: 8-module catalog
             assert status[mid] == ("NOT_IMPLEMENTED" if catalog[mid] == "planned" else "DEGRADED"), mid
         assert httpx.get(f"{core.url}/api/v1/modules/M01").json()["state"] == "running"
         assert ov["registration"]["status"] == "registered"

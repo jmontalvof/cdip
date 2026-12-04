@@ -33,9 +33,9 @@ def test_planned_module_cannot_register_with_real_catalog(contracts):
         real.register(mf(module_id="M04", slug="document-intelligence"), "self-registration")
 
 
-def test_real_catalog_lists_m00_to_m16_with_authorized_implemented():
+def test_real_catalog_lists_the_8_modules_with_authorized_implemented():
     catalog = ModuleCatalog.load(CORE_DIR / "config" / "module_catalog.yaml")
-    assert [m.id for m in catalog.modules] == [f"M{i:02d}" for i in range(17)]
+    assert [m.id for m in catalog.modules] == ["M00", "M01", "M02", "M03", "M04", "M05", "M07", "M14"]  # CR-0007
     assert [m.id for m in catalog.modules if m.status == "implemented"] == ["M00", "M01", "M02", "M03"]  # CR-0002, CR-0004, CR-0006
 
 

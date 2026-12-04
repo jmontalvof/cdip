@@ -245,7 +245,7 @@ export function AssistantDrawer({ open, onClose, safetyMode, assistantStatus, po
   portalUrl?: string | null;
 }) {
   if (!open) return null;
-  const required = ["M07", "M09", "M10", "M11", "M14"].map((id) => `${moduleName(id)} (${id})`).join(", ");
+  const required = ["M07", "M14"].map((id) => `${moduleName(id)} (${id})`).join(", ");
   const status = assistantStatus ?? "UNKNOWN";
   const operational = status === "HEALTHY" && !!portalUrl;
   const port = portalUrl ? (new URL(portalUrl).port || "80") : "";

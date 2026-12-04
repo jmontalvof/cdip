@@ -37,16 +37,17 @@ def test_isolated_quarantine_of_invalid_candidates(contracts, catalog_all_implem
     modules_tree("M05", "vector-engine", None)                                           # missing manifest
     modules_tree("M06", "semantic-search", manifest_dict("M06", "semantic-search"), dirname="m06_wrong_name")
     modules_tree("M07", "cognitive-rag", manifest_dict("M07", "cognitive-rag", unexpected=True))  # schema violation
-    modules_tree("M08", "knowledge-graph", manifest_dict(
-        "M08", "knowledge-graph",
-        contracts={"provides": [{"name": "graph.x", "version": "1.0.0", "path": "contracts/../../m00_core/x.schema.json"}],
+    # CR-0007: M08-M10 retired; the same invalid cases now use catalog IDs (M01, M02, M14)
+    modules_tree("M01", "dashboard", manifest_dict(
+        "M01", "dashboard",
+        contracts={"provides": [{"name": "dashboard.x", "version": "1.0.0", "path": "contracts/../../m00_core/x.schema.json"}],
                    "consumes": []}))                                                     # path traversal
-    modules_tree("M09", "agent-harness", manifest_dict(
-        "M09", "agent-harness",
-        contracts={"provides": [{"name": "harness.run", "version": "1.0.0", "path": "contracts/run.schema.json"}],
+    modules_tree("M02", "cognitive-assistant", manifest_dict(
+        "M02", "cognitive-assistant",
+        contracts={"provides": [{"name": "assistant.run", "version": "1.0.0", "path": "contracts/run.schema.json"}],
                    "consumes": []}),
         files={"contracts/run.schema.json": "{broken json"})                             # broken contract
-    modules_tree("M10", "guardrails-engine", manifest_dict("M10", "guardrails-engine", capabilities=["documents.store"]))
+    modules_tree("M14", "security-iam", manifest_dict("M14", "security-iam", capabilities=["documents.store"]))
     root = modules_tree("M11", "llm-gateway", "x: '" + "a" * 70000 + "'")                # oversize
 
     reg = _registry(contracts, catalog_all_implemented)
@@ -55,13 +56,13 @@ def test_isolated_quarantine_of_invalid_candidates(contracts, catalog_all_implem
     assert report.registered == ["M00", "M03"]
     reasons = {q["path"]: q["reason"] for q in report.quarantined}
     assert set(reasons) == {"m04_document_intelligence", "m05_vector_engine", "m06_wrong_name", "m07_cognitive_rag",
-                            "m08_knowledge_graph", "m09_agent_harness", "m10_guardrails_engine", "m11_llm_gateway"}
+                            "m01_dashboard", "m02_cognitive_assistant", "m14_security_iam", "m11_llm_gateway"}
     assert "missing module.yaml" in reasons["m05_vector_engine"]
     assert "directory must be named" in reasons["m06_wrong_name"]
     assert "core.module-manifest" in reasons["m07_cognitive_rag"]
-    assert "escapes module directory" in reasons["m08_knowledge_graph"]
-    assert "JSONDecodeError" in reasons["m09_agent_harness"]
-    assert "reserved namespace" in reasons["m10_guardrails_engine"]
+    assert "escapes module directory" in reasons["m01_dashboard"]
+    assert "JSONDecodeError" in reasons["m02_cognitive_assistant"]
+    assert "reserved namespace" in reasons["m14_security_iam"]
     assert "too large" in reasons["m11_llm_gateway"]
     assert reg.contracts.get("documents.stored", "1.0.0").owner == "M03"
 

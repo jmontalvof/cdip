@@ -67,15 +67,16 @@ def test_brand_and_no_foreign_requests(page: Page):
     shot(page, "dashboard-tech")
 
 
-def test_graph_has_17_nodes_matching_real_states(page: Page):
+def test_graph_has_one_node_per_catalog_module_matching_real_states(page: Page):
     page.wait_for_timeout(1200)
     ov = api(page, "/api/v1/overview")
     nodes = page.locator("[data-node]")
-    expect(nodes).to_have_count(17)
+    expect(nodes).to_have_count(len(ov["modules"]))  # CR-0007: 8 modules
+    assert len(ov["modules"]) == 8
     assert page.locator('[data-node="M00"]').count() == 1
     ui = {n.get_attribute("data-node"): n.get_attribute("data-status") for n in nodes.all()}
     assert ui == {m["id"]: m["visual_status"] for m in ov["modules"]}
-    assert page.locator("[data-node] circle.node-circle").count() == 17
+    assert page.locator("[data-node] circle.node-circle").count() == 8
 
 
 def test_indicators_never_invent_values(page: Page):
@@ -90,8 +91,9 @@ def test_indicators_never_invent_values(page: Page):
             expect(value).to_have_count(0)
             expect(card).to_contain_text(ES_INDICATOR[ind["status"]])  # CR-0003: Spanish label; data-status unchanged
     keys = {i["key"] for i in ov["indicators"]}
-    assert {"documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total", "active_agents",
-            "guardrails", "harness", "ai_evals", "services_status"} <= keys
+    assert {"documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total",
+            "guardrails", "services_status"} <= keys
+    assert not keys & {"active_agents", "harness", "ai_evals", "platform_resources"}  # CR-0007: retired providers
 
 
 def test_themes_switch_and_persist(page: Page):
@@ -111,7 +113,7 @@ def test_themes_switch_and_persist(page: Page):
 
 def test_sidebar_navigation_and_module_detail(page: Page):
     sidebar = page.get_by_test_id("sidebar")
-    expect(page.locator('[data-testid^="nav-M"]')).to_have_count(17)
+    expect(page.locator('[data-testid^="nav-M"]')).to_have_count(8)  # CR-0007
     ov = api(page, "/api/v1/overview")
     target = ov["modules"][5]  # M05: planned; UNKNOWN when M00 is unreachable
     page.get_by_test_id(f"nav-{target['id']}").click()
@@ -204,7 +206,7 @@ def test_events_panel_and_module_table(page: Page):
         page.get_by_test_id("events-toggle").click()
     expect(panel).to_have_attribute("data-open", "true")
     expect(page.get_by_test_id("event").first).to_be_visible(timeout=10000)
-    expect(page.get_by_test_id("events-module-table").locator("tbody tr")).to_have_count(17)
+    expect(page.get_by_test_id("events-module-table").locator("tbody tr")).to_have_count(8)  # CR-0007
     shot(page, "events-panel")
     page.get_by_test_id("events-toggle").click()
     expect(panel).to_have_attribute("data-open", "false")
@@ -323,10 +325,10 @@ def test_phase_outage(page: Page):
     ov = api(page, "/api/v1/overview")
     assert ov["core"]["reachable"] is False
     expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "ERROR", timeout=15000)
-    for i in range(1, 17):
-        expect(page.locator(f'[data-node="M{i:02d}"]')).to_have_attribute("data-status", "UNKNOWN")
+    for mid in ("M01", "M02", "M03", "M04", "M05", "M07", "M14"):
+        expect(page.locator(f'[data-node="{mid}"]')).to_have_attribute("data-status", "UNKNOWN")
     expect(page.get_by_test_id("core-link")).to_contain_text("Núcleo no disponible")
-    for key in ("guardrails", "harness", "services_status"):
+    for key in ("guardrails", "services_status"):
         expect(page.get_by_test_id(f"indicator-{key}")).to_have_attribute("data-status", "UNAVAILABLE")
     assert page.request.get(BASE + "/health/live").status == 200
     shot(page, "dashboard-m00-outage")

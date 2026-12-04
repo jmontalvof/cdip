@@ -15,11 +15,13 @@ CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOU
 | M01 — Dashboard administrativo | **Implementado y cerrado** (`fac8696`); interfaz en español (CR-0003). `127.0.0.1:17001` — ver [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
 | M02 — Asistente cognitivo (portal del usuario final) | **Implementado y cerrado** (CR-0004, 2026-12-04; alcance estructural, sin funciones operativas hasta M03–M16). `127.0.0.1:17002` — ver [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
 | M03 — Repositorio documental | **Implementado y cerrado** (CR-0006, 2026-12-04). Sin puertos en el host; PostgreSQL propio; **escrituras bloqueadas hasta M14** — ver [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
-| M04 – M16 | **Planificados**, no implementados. El panel administrativo los muestra como «No implementado». |
+| M04, M05, M07 y M14 | En implementación (CR-0007): inteligencia documental, motor vectorial, motor RAG y seguridad e identidad. |
+
+Arquitectura definitiva de **ocho módulos** (CR-0007, ADR-020): ver [MODULE_CATALOG.md](MODULE_CATALOG.md).
 
 Idioma oficial de la interfaz: **español de España (es-ES)** (ADR-018).
 
-No se debe iniciar M04 ni ningún otro módulo sin autorización expresa. Cualquier cambio en M00 requiere una Change Request aprobada
+No se deben introducir nuevos módulos independientes (CR-0007). Cualquier cambio en M00 requiere una Change Request aprobada
 y regresión completa ([docs/change-control/CHANGE_CONTROL.md](docs/change-control/CHANGE_CONTROL.md)).
 
 Activar el hook local de calidad: `git config core.hooksPath scripts/hooks`.

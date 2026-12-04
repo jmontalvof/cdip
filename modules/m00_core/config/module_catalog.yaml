@@ -6,7 +6,10 @@
 #
 # reserved_namespace: first segment of capability names the module is allowed to provide.
 # A module may only register capabilities in its own namespace (deterministic ownership check),
-# so e.g. no module other than M10 can claim "guardrails.*".
+# so e.g. no module other than M07 can claim "rag.*".
+#
+# CR-0007 (2026-12-04): consolidated to 8 modules. Retired: M06 (-> M05), M08, M09, M10 (-> M07/M14), M11 (-> M07),
+# M12 (-> M01), M13 (-> M07 tests), M15 and M16 (-> M02). Original IDs are kept for traceability.
 catalog_version: 1
 modules:
   - {id: M00, slug: core, name: Core, status: implemented, reserved_namespace: core}
@@ -15,14 +18,5 @@ modules:
   - {id: M03, slug: document-repository, name: Document Repository, status: implemented, reserved_namespace: documents}
   - {id: M04, slug: document-intelligence, name: Document Intelligence, status: planned, reserved_namespace: docintel}
   - {id: M05, slug: vector-engine, name: Vector Engine, status: planned, reserved_namespace: vectors}
-  - {id: M06, slug: semantic-search, name: Semantic Search, status: planned, reserved_namespace: search}
   - {id: M07, slug: cognitive-rag, name: Cognitive RAG, status: planned, reserved_namespace: rag}
-  - {id: M08, slug: knowledge-graph, name: Knowledge Graph, status: planned, reserved_namespace: graph}
-  - {id: M09, slug: agent-harness, name: Agent Harness, status: planned, reserved_namespace: harness}
-  - {id: M10, slug: guardrails-engine, name: Guardrails Engine, status: planned, reserved_namespace: guardrails}
-  - {id: M11, slug: llm-gateway, name: LLM Gateway, status: planned, reserved_namespace: llm}
-  - {id: M12, slug: agent-monitor, name: Agent Monitor & Observability, status: planned, reserved_namespace: observability}
-  - {id: M13, slug: ai-evals, name: AI Evals, status: planned, reserved_namespace: evals}
   - {id: M14, slug: security-iam, name: Security & IAM, status: planned, reserved_namespace: iam}
-  - {id: M15, slug: reports, name: Reports, status: planned, reserved_namespace: reports}
-  - {id: M16, slug: pdf-viewer, name: PDF Viewer, status: planned, reserved_namespace: viewer}
