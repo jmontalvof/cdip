@@ -9,7 +9,9 @@ include:
   - modules/m02_cognitive_assistant/compose.yaml
   - modules/m03_document_repository/compose.yaml
   - modules/m04_document_intelligence/compose.yaml
+  - modules/m05_vector_engine/compose.yaml
   - infra/cdip-pg/compose.yaml
+  - infra/cdip-ollama/compose.yaml
   - modules/m14_security_iam/compose.yaml
 
 services:

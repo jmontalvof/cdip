@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/vectors.search-request/1.0.0",
+  "title": "Search Request",
+  "description": "Search over the caller's indexed documents. Users are always restricted to their own documents; 'owner' is honoured only for service identities.",
+  "x-cdip-contract": {
+    "name": "vectors.search-request",
+    "version": "1.0.0",
+    "owner": "M05",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "query"
+  ],
+  "properties": {
+    "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "mode": {
+      "enum": [
+        "semantic",
+        "text",
+        "hybrid"
+      ]
+    },
+    "document_ids": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "maxItems": 100
+    },
+    "version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "owner": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 80
+    }
+  }
+}

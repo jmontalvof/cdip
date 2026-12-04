@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/vectors.search-result/1.0.0",
+  "title": "Search Result",
+  "description": "Ranked chunks with the exact reference (document, version, page, box) needed for verifiable citations.",
+  "x-cdip-contract": {
+    "name": "vectors.search-result",
+    "version": "1.0.0",
+    "owner": "M05",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "query",
+    "mode",
+    "model",
+    "degraded",
+    "took_ms",
+    "items"
+  ],
+  "properties": {
+    "query": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "semantic",
+        "text",
+        "hybrid"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "degraded": {
+      "type": "boolean",
+      "description": "true when hybrid search fell back to full-text only"
+    },
+    "took_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chunk_id",
+          "document_id",
+          "version",
+          "page",
+          "ordinal",
+          "section",
+          "source",
+          "bbox",
+          "text",
+          "score",
+          "semantic_score",
+          "text_score"
+        ],
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ordinal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "text",
+              "ocr"
+            ]
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "text": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "semantic_score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "text_score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

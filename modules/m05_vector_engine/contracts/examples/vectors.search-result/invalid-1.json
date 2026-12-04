@@ -1,0 +1,13 @@
+{
+  "query": "plazo",
+  "mode": "hybrid",
+  "model": "bge-m3",
+  "degraded": false,
+  "took_ms": 1,
+  "items": [
+    {
+      "chunk_id": "7b1c0d4e-2f3a-5b6c-9d8e-0f1a2b3c4d5e",
+      "document_id": "01a242ef-8121-7c2b-8547-77e3269477ad"
+    }
+  ]
+}

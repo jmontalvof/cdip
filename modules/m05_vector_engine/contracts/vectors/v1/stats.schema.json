@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/vectors.stats/1.0.0",
+  "title": "Vector Engine Statistics",
+  "description": "Aggregated index and search metrics for the administrative portal. No document content or query text.",
+  "x-cdip-contract": {
+    "name": "vectors.stats",
+    "version": "1.0.0",
+    "owner": "M05",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generated_at",
+    "model",
+    "dimension",
+    "jobs",
+    "documents_indexed",
+    "documents_hidden",
+    "chunks",
+    "embeddings_cached",
+    "embeddings_reused",
+    "searches_24h",
+    "avg_search_ms_24h",
+    "offsets"
+  ],
+  "properties": {
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "model": {
+      "type": "string"
+    },
+    "dimension": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "jobs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "queued",
+        "indexing",
+        "done",
+        "error",
+        "cancelled"
+      ],
+      "properties": {
+        "queued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "indexing": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "documents_indexed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "documents_hidden": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "chunks": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "embeddings_cached": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "embeddings_reused": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "searches_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "avg_search_ms_24h": {
+      "type": "number",
+      "minimum": 0
+    },
+    "offsets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "M03",
+        "M04"
+      ],
+      "properties": {
+        "M03": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "M04": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

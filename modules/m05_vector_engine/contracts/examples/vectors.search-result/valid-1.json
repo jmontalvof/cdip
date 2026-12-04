@@ -1,0 +1,28 @@
+{
+  "query": "plazo",
+  "mode": "hybrid",
+  "model": "bge-m3",
+  "degraded": false,
+  "took_ms": 120,
+  "items": [
+    {
+      "chunk_id": "7b1c0d4e-2f3a-5b6c-9d8e-0f1a2b3c4d5e",
+      "document_id": "01a242ef-8121-7c2b-8547-77e3269477ad",
+      "version": 1,
+      "page": 2,
+      "ordinal": 0,
+      "section": "Plazos",
+      "source": "text",
+      "bbox": [
+        72.0,
+        90.5,
+        520.0,
+        180.2
+      ],
+      "text": "Los contratos se conservan diez años.",
+      "score": 0.032787,
+      "semantic_score": 0.71,
+      "text_score": 0.1
+    }
+  ]
+}

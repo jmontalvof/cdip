@@ -23,7 +23,7 @@ def _contract(name: str, owner: str) -> str:
 def test_discovers_real_repository(contracts):
     reg = _registry(contracts, CORE_DIR / "config" / "module_catalog.yaml")
     report = discover(CORE_DIR.parent, reg)
-    assert report.registered == ["M00", "M01", "M02", "M03", "M04", "M14"]  # CR-0002/CR-0004/CR-0006/CR-0007: M01, M02 and M03 authorized
+    assert report.registered == ["M00", "M01", "M02", "M03", "M04", "M05", "M14"]  # CR-0002/CR-0004/CR-0006/CR-0007: M01, M02 and M03 authorized
     assert report.quarantined == []
 
 

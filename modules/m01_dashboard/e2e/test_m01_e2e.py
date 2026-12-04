@@ -115,13 +115,15 @@ def test_sidebar_navigation_and_module_detail(page: Page):
     sidebar = page.get_by_test_id("sidebar")
     expect(page.locator('[data-testid^="nav-M"]')).to_have_count(8)  # CR-0007
     ov = api(page, "/api/v1/overview")
-    target = ov["modules"][5]  # M05: planned; UNKNOWN when M00 is unreachable
-    page.get_by_test_id(f"nav-{target['id']}").click()
-    expect(page.get_by_test_id("module-detail")).to_have_attribute("data-module", target["id"])
-    expected = {"NOT_IMPLEMENTED": "No implementado", "UNKNOWN": "Sin datos"}[target["visual_status"]]
-    expect(page.get_by_test_id("detail-status")).to_have_text(expected)
-    if target["visual_status"] == "NOT_IMPLEMENTED":
-        expect(page.get_by_test_id("not-implemented-note")).to_be_visible()
+    # CR-0007: the first module not yet implemented (UNKNOWN when M00 is unreachable); none once all 8 are implemented
+    target = next((m for m in ov["modules"] if m["visual_status"] in ("NOT_IMPLEMENTED", "UNKNOWN")), None)
+    if target is not None:
+        page.get_by_test_id(f"nav-{target['id']}").click()
+        expect(page.get_by_test_id("module-detail")).to_have_attribute("data-module", target["id"])
+        expected = {"NOT_IMPLEMENTED": "No implementado", "UNKNOWN": "Sin datos"}[target["visual_status"]]
+        expect(page.get_by_test_id("detail-status")).to_have_text(expected)
+        if target["visual_status"] == "NOT_IMPLEMENTED":
+            expect(page.get_by_test_id("not-implemented-note")).to_be_visible()
     if ov["core"]["reachable"]:
         page.get_by_test_id("nav-M00").click()
         expect(page.get_by_test_id("lifecycle-history").locator("li").first).to_be_visible()

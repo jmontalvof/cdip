@@ -1,0 +1,77 @@
+# M05 Vector engine — independent Compose file, included by the root docker-compose.yml. CR-0007.
+# No host ports: reached by CDIP modules over cdip-net. Database: cdip_m05 (pgvector) in cdip-pg (cdip-data-internal).
+# Embeddings: local runtime cdip-ollama on cdip-ai-internal (no Internet egress, ADR-023). No depends_on.
+services:
+  cdip-m05:
+    build:
+      context: ../..
+      dockerfile: modules/m05_vector_engine/Dockerfile
+    image: cdip-m05:0.1.0
+    container_name: cdip-m05
+    hostname: cdip-m05
+    environment:
+      CDIP_M05_ENVIRONMENT: prod
+      CDIP_M05_BIND_HOST: 0.0.0.0
+      CDIP_M05_ALLOW_NON_LOOPBACK_BIND: "true"
+      CDIP_M05_CORE_URL: http://cdip-core:8000
+      CDIP_M05_PUBLIC_BASE_URL: http://cdip-m05:8000
+      CDIP_M05_SELF_REGISTER: "true"
+      CDIP_M05_REGISTRATION_INTERVAL_S: "15"
+      CDIP_M05_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+      CDIP_M05_DB_HOST: cdip-pg
+      CDIP_M05_DB_PASSWORD_FILE: /run/secrets/cdip_m05_db_password
+      CDIP_M05_IAM_URL: http://cdip-m14:8000
+      CDIP_M05_REPOSITORY_URL: http://cdip-m03:8000
+      CDIP_M05_DOCINTEL_URL: http://cdip-m04:8000
+      CDIP_M05_OLLAMA_URL: http://cdip-ollama:11434
+      CDIP_M05_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m05
+      CDIP_M05_EMBED_MODEL: bge-m3
+      CDIP_M05_EMBED_THREADS: "4"
+    secrets:
+      - cdip_registration_token
+      - cdip_m05_db_password
+      - cdip_service_token_m05
+    networks:
+      - cdip-net
+      - cdip-data-internal
+      - cdip-ai-internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+          pids: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-net:
+    name: cdip-net
+    driver: bridge
+  cdip-data-internal:
+    name: cdip-data-internal
+    driver: bridge
+    internal: true
+  cdip-ai-internal:
+    name: cdip-ai-internal
+    driver: bridge
+    internal: true
+
+secrets:
+  cdip_registration_token:
+    file: ../../secrets/cdip_registration_token
+  cdip_m05_db_password:
+    file: ../../secrets/cdip_m05_db_password
+  cdip_service_token_m05:
+    file: ../../secrets/cdip_service_token_m05

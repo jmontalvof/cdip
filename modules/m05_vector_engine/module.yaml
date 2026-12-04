@@ -1,0 +1,46 @@
+# M05 — Vector engine (contract: core.module-manifest@1.0.0). CR-0007 (absorbs the retired M06 semantic search).
+manifest_version: 1
+id: M05
+slug: vector-engine
+name: Vector Engine
+version: 0.1.0
+description: >-
+  Embeddings (bge-m3 on the local Ollama runtime) and a pgvector index of the chunks produced by M04. Semantic,
+  full-text (Spanish) and hybrid (RRF) search filtered by document, user and version; only the active version of each
+  non-deleted document is served. Automatic reindexing on new versions and model changes, removal of obsolete
+  indexes, embedding deduplication. A user can only search their own documents.
+criticality: high
+package: cdip_vectors
+runtime:
+  service: cdip-m05
+  base_url: http://cdip-m05:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  owns_schemas: [cdip_m05]
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: vectors.search-request, version: 1.0.0, path: contracts/vectors/v1/search-request.schema.json}
+    - {name: vectors.search-result, version: 1.0.0, path: contracts/vectors/v1/search-result.schema.json}
+    - {name: vectors.index-job, version: 1.0.0, path: contracts/vectors/v1/index-job.schema.json}
+    - {name: vectors.stats, version: 1.0.0, path: contracts/vectors/v1/stats.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+    - documents.lifecycle-event@^1.1
+    - docintel.event@^1.0
+    - docintel.chunk@^1.0
+    - iam.introspection@^1.0
+capabilities:
+  - vectors.embedding
+  - vectors.search
+  - vectors.reindex
+events:
+  publishes: []
+  subscribes:
+    - documents.lifecycle-event@^1.1
+    - docintel.event@^1.0

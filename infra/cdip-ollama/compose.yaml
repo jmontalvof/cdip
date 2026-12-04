@@ -1,0 +1,59 @@
+# cdip-ollama — shared LOCAL inference runtime for M05 (embeddings, bge-m3) and M07 (generation, qwen2.5). Not a module
+# (ADR-023). Reachable only on the internal network cdip-ai-internal (internal: true → no Internet egress, no host ports).
+# Models are pre-loaded in the volume cdip-ollama-models, mounted READ-ONLY: the runtime cannot pull or delete models.
+# The official image runs as root inside the container; it is confined with cap_drop ALL, no-new-privileges and a
+# read-only root filesystem. No GPU on this host: CPU inference with explicit CPU/memory limits.
+services:
+  cdip-ollama:
+    image: ollama/ollama:0.9.6@sha256:f478761c18fea69b1624e095bce0f8aab06825d09ccabcd0f88828db0df185ce
+    container_name: cdip-ollama
+    hostname: cdip-ollama
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MODELS: /models/models
+      OLLAMA_NOPRUNE: "1"
+      OLLAMA_NUM_PARALLEL: "2"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_MAX_QUEUE: "32"
+      OLLAMA_KEEP_ALIVE: 30m
+      HOME: /tmp
+    volumes:
+      - cdip-ollama-models:/models:ro
+    networks:
+      - cdip-ai-internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 20s
+      timeout: 8s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "8.00"
+          memory: 16G
+          pids: 512
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-ai-internal:
+    name: cdip-ai-internal
+    driver: bridge
+    internal: true
+
+volumes:
+  cdip-ollama-models:
+    name: cdip-ollama-models
+    external: false

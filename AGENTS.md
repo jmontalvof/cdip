@@ -6,7 +6,7 @@ Sobre los agentes que **forman parte** de la plataforma, ver [AGENT_HARNESS.md](
 ## Alcance y autorización
 
 - Arquitectura definitiva de **ocho módulos** (CR-0007, ADR-020): M00, M01, M02, M03, M04, M05, M07 y M14. No introducir nuevos módulos independientes.
-- Fase actual: implementación de la directiva final (fases B–J) bajo CR-0007. M03 cerrado (CR-0006). M00, M01 y M02 cerrados; CR-0005 en observación. M14 (fase C) y M04 (fase D) implementados; las escrituras de M03 exigen identidad de M14. Retomar el trabajo desde `docs/IMPLEMENTATION_CHECKPOINT.md`.
+- Fase actual: implementación de la directiva final (fases B–J) bajo CR-0007. M03 cerrado (CR-0006). M00, M01 y M02 cerrados; CR-0005 en observación. M14 (fase C), M04 (fase D) y M05 (fase E) implementados; las escrituras de M03 exigen identidad de M14. Retomar el trabajo desde `docs/IMPLEMENTATION_CHECKPOINT.md`.
 - Idioma oficial de toda la interfaz: **español de España (es-ES)** (ADR-018), con i18n centralizada propia de cada frontend.
 - Todo módulo nuevo debe usar `timeout_keep_alive` > 5 s en uvicorn y `keepalive_expiry` < 5 s en su cliente de M00
   (carrera de keep-alive documentada en `docs/modules/M01_DASHBOARD.md`).

@@ -3,7 +3,7 @@
 Documento de recuperación ante interrupciones. Se actualiza **después de cada fase validada** (directiva final, CR-0007).
 Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change-control/CR-0007-CONSOLIDATION-8-MODULES.md`.
 
-**Última actualización:** 2026-12-04 — fase D (M04) cerrada; siguiente: fase E (M05).
+**Última actualización:** 2026-12-04 — fases D (`3df7473`) y E cerradas; siguiente: fase F (M07).
 
 ## 1. Cómo retomar
 
@@ -20,11 +20,12 @@ Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change
 | M01 | Panel administrativo | Cerrado (v1); reescritura con métricas reales pendiente (fase H) | `cdip-m01` | `21b12c3` |
 | M02 | Asistente cognitivo | Cerrado (v1); portal completo + editor PDF pendiente (fase G) | `cdip-m02` | `21b12c3` |
 | M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
-| M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | fase D |
-| M05 | Motor vectorial | Planificado (fase E) | — | — |
+| M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | `3df7473` |
+| M05 | Motor vectorial | Implementado (fase E) | `cdip-m05` | fase E |
 | M07 | Motor RAG | Planificado (fase F), incluye `cdip-ollama` | — | — |
 | M14 | Seguridad e identidad | Implementado (fase C) | `cdip-m14` | `60fe7c2` |
 | infra | PostgreSQL + pgvector | Desplegado (ADR-021) | `cdip-pg` | `60fe7c2` |
+| infra | Runtime local Ollama | Desplegado (ADR-023) | `cdip-ollama` | fase E |
 
 Módulos retirados (no reintroducir): M06→M05, M08/M09 eliminados, M10→M07+M14, M11→M07, M12→M01, M13→pruebas M07,
 M15/M16→M02.
@@ -36,8 +37,8 @@ M15/M16→M02.
 | A | Cierre M03 | Hecho `86d2d7a` |
 | B | Consolidación 8 módulos | Hecho `21b12c3` |
 | C | M14 + desbloqueo de escrituras M03 | Hecho `60fe7c2` |
-| D | M04 extracción, OCR, fragmentación | Hecho |
-| E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Pendiente |
+| D | M04 extracción, OCR, fragmentación | Hecho `3df7473` |
+| E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Hecho |
 | F | M07 RAG con Ollama, citas, guardrails, streaming | Pendiente |
 | G | M02 portal, visor y editor PDF con fidelidad | Pendiente |
 | H | M01 métricas reales | Pendiente |
@@ -54,8 +55,10 @@ M15/M16→M02.
   `identity_unavailable`). Los servicios leen entre propietarios pero nunca escriben.
 - **Pipeline por eventos (pull):** M04 consume `GET /api/v1/events` de M03 (`documents.lifecycle-event@1.1.0`);
   publica outbox `docintel.event@1.0.0`; M05 consumirá eventos de M04 y de M03 (borrado/restauración/purga).
-- **Ollama:** propiedad de M07 (`cdip-ollama`, red interna sin salida). Modelos ya descargados en el volumen
-  `cdip-ollama-models`: `bge-m3`, `qwen2.5:1.5b`, `qwen2.5:7b`. M05 obtiene embeddings a través de la API de M07.
+- **ADR-023 Ollama:** infraestructura compartida `infra/cdip-ollama` (red interna `cdip-ai-internal`, sin salida,
+  modelos en volumen de solo lectura: `bge-m3`, `qwen2.5:1.5b`, `qwen2.5:7b`). M05 (embeddings) y M07 (generación) lo usan
+  directamente. bge-m3 en CPU: ~0,85 s por fragmento de 900 caracteres con 4 hilos.
+- **Alcance de usuario de extremo a extremo:** M07 reenvía el token del usuario a M05/M04; `owner` solo lo respetan servicios.
 - **Patrón de módulo:** autorregistro en M00, `/health/ready`, keep-alive cliente 2 s / servidor 75 s, imagen no root
   uid 10001, `read_only`, `cap_drop ALL`, límites CPU/memoria/PIDs, sin `depends_on`, sin puertos al host.
 - **Control de cambios:** una única CR-0007; `scripts/m00_baseline.py update --cr CR-0007`,
@@ -75,6 +78,20 @@ M15/M16→M02.
 - [x] Catálogo M04 `implemented`, pruebas de plataforma, baseline re-firmado (+0 −0 ~4)
 - [x] Despliegue `cdip-m04` (running en M00) y E2E real `scripts/m04_e2e.sh` 8/8; persistencia tras reinicio
 - [x] Regresión: `validate.sh` 428 PASS 6/6; E2E M02 15/15, M03 5/5, M01 17/17 (flake temporal 1/3, fase H); evidencias en CR-0007
+
+## 5b. Fase E (M05) — cerrada
+
+- [x] `cdip-ollama` (ADR-023) desplegado; bge-m3 verificado
+- [x] M05 backend, migración, 4 contratos `vectors.*` bloqueados, Dockerfile, compose, docs
+- [x] Unitarias 17/17; integración (pgvector + bge-m3 reales) 24/24; E2E `scripts/m05_e2e.sh` 4/4
+- [x] Baseline re-firmado; `validate.sh` 445 PASS 6/6; E2E M01 17/17, M02 15/15, M03 5/5, M04 8/8
+
+## 5c. Fase F (M07) — siguiente
+
+- [ ] `cdip_rag`: conversaciones (BD `cdip_m07`), recuperación vía M05 con token del usuario, generación qwen2.5 en
+  `cdip-ollama` con streaming, citas (documento, versión, página) verificadas contra el texto de M04, respuesta explícita
+  si no hay evidencia, guardrails (inyección, fuga), resumen/extracción/comparación/diferencias/informes, modelo configurable
+- [ ] Contratos `rag.*`, pruebas unitarias, integración (PG + Ollama reales), E2E, despliegue, regresión
 
 ## 6. Requisitos pendientes por fase (resumen de la directiva)
 

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/vectors.index-job/1.0.0",
+  "title": "Index Job",
+  "description": "Indexing (embedding) job of one document version with real progress.",
+  "x-cdip-contract": {
+    "name": "vectors.index-job",
+    "version": "1.0.0",
+    "owner": "M05",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "document_id",
+    "version",
+    "status",
+    "reason",
+    "stage",
+    "chunks_total",
+    "chunks_done",
+    "progress",
+    "reused",
+    "model",
+    "attempts",
+    "error",
+    "created_at",
+    "started_at",
+    "finished_at",
+    "updated_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "document_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "queued",
+        "indexing",
+        "done",
+        "error",
+        "cancelled"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "stage": {
+      "type": "string"
+    },
+    "chunks_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "chunks_done": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "reused": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "model": {
+      "type": "string"
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

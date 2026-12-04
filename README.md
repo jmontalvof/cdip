@@ -17,7 +17,8 @@ CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOU
 | M03 — Repositorio documental | **Implementado y cerrado** (CR-0006, 2026-12-04). Sin puertos en el host; PostgreSQL propio; **escrituras bloqueadas hasta M14** — ver [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
 | M14 — Seguridad e identidad | **Implementado** (CR-0007): autenticación, roles ADMINISTRADOR/USUARIO, sesiones y auditoría — ver [docs/modules/M14_SECURITY_IAM.md](docs/modules/M14_SECURITY_IAM.md) |
 | M04 | Implementado (CR-0007, fase D): inteligencia documental (extracción, OCR, tablas, fragmentación). |
-| M05 y M07 | En implementación (CR-0007): motor vectorial y motor RAG. |
+| M05 | Implementado (CR-0007, fase E): motor vectorial (bge-m3 local, pgvector, búsqueda híbrida). |
+| M07 | En implementación (CR-0007): motor RAG. |
 
 Arquitectura definitiva de **ocho módulos** (CR-0007, ADR-020): ver [MODULE_CATALOG.md](MODULE_CATALOG.md).
 

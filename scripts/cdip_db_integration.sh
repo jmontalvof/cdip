@@ -43,10 +43,17 @@ DEV="pytest==8.4.2 jsonschema==4.26.0"
 printf 'FROM %s\nUSER root\nRUN pip install %s\nUSER 10001:10001\nWORKDIR /work\n' "$IMG" "$DEV" \
   | docker build -q -t "cdip-it-runner-${NUM}:0.1.0" - >/dev/null
 PKGPATH=$(docker run --rm --entrypoint sh "$IMG" -c 'echo $PYTHONPATH')
-docker run --rm --name "cdip-it-runner-$NUM" --network "cdip-it-net-$NUM" --memory 2g --cpus 2 --cap-drop ALL \
+# Optional: modules that need the shared local inference runtime (ADR-023) list it in tests_integration/extra_network
+# (only cdip-ai-internal is accepted). The runner is created, attached, then started.
+EXTRA=""; [[ -f "modules/$MOD/tests_integration/extra_network" ]] && EXTRA=$(tr -d '[:space:]' < "modules/$MOD/tests_integration/extra_network")
+[[ -z "$EXTRA" || "$EXTRA" == "cdip-ai-internal" ]] || { echo "extra network not allowed: $EXTRA"; exit 2; }
+docker create --rm --name "cdip-it-runner-$NUM" --network "cdip-it-net-$NUM" --memory 2g --cpus 2 --cap-drop ALL \
   --security-opt no-new-privileges:true --tmpfs /tmp:size=512m \
   -e PYTHONPATH="$PKGPATH:/module/tests" -e IT_DB_HOST=cdip-it-pg -e IT_SECRETS=/run/secrets -e IT_MODULE_DIR=/module \
+  -e IT_OLLAMA_URL="${EXTRA:+http://cdip-ollama:11434}" \
   "${MOUNTS[@]}" -v "$REPO/modules/$MOD:/module:ro" -v "$REPO/$OUT:/out" \
   "cdip-it-runner-${NUM}:0.1.0" python -m pytest -p no:cacheprovider -q -rA /module/tests_integration \
-  --junitxml=/out/junit.xml "$@" 2>&1 | tee "$OUT/pytest.log" | tail -25
+  --junitxml=/out/junit.xml "$@" >/dev/null
+[[ -n "$EXTRA" ]] && docker network connect "$EXTRA" "cdip-it-runner-$NUM"
+docker start -a "cdip-it-runner-$NUM" 2>&1 | tee "$OUT/pytest.log" | tail -25
 grep -qE "[0-9]+ passed" "$OUT/pytest.log" && ! grep -qE "[0-9]+ (failed|error)" "$OUT/pytest.log"

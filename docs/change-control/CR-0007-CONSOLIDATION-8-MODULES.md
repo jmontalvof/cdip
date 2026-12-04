@@ -140,3 +140,24 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
   - E2E: M02 15/15 y M03 5/5. M01 17/17 en 2 de 3 ejecuciones; en la primera falló
     `test_auto_refresh_interval_is_configurable_1_to_10s` (ventana temporal fija, sensible a carga). Se registra como
     inestabilidad conocida y se corrige en la reescritura de M01 (fase H).
+
+### Fase E — M05 Motor vectorial y runtime local de inferencia (2026-12-04)
+
+- **ADR-023:** `cdip-ollama` como infraestructura compartida (Ollama 0.9.6 fijado por digest, red interna
+  `cdip-ai-internal` sin salida, modelos en volumen de solo lectura, 8 CPU / 16 GB). Evita el ciclo M05↔M07.
+- **M05** (`cdip_vectors`): consumo de `docintel.event` (M04) y `documents.lifecycle-event` (M03), embeddings bge-m3
+  con caché de deduplicación, pgvector HNSW, texto completo en español, búsqueda semántica, textual e híbrida (RRF),
+  activación de versiones solo al terminar la indexación, eliminación de índices obsoletos, reindexación automática por
+  cambio de modelo y manual, alcance del usuario aplicado siempre. Contratos `vectors.*@1.0.0` bloqueados.
+- **Pruebas:**
+  - unitarias 17/17;
+  - integración con pgvector y bge-m3 reales: 24/24 (7 de integración y 17 unitarias). El script de integración
+    admite `cdip-ai-internal` como red adicional opcional. Defecto encontrado y corregido: la búsqueda textual usaba
+    semántica AND (`websearch_to_tsquery`) y no recuperaba consultas naturales; ahora es OR de lexemas con `ts_rank_cd`;
+  - E2E operativa (`scripts/m05_e2e.sh`) 4/4 sobre la cadena real M14 → M03 → M04 → M05: indexada en 12,2 s; la
+    búsqueda semántica encuentra una paráfrasis (puntuación 0,75, 292 ms); la v2 se reindexa en 7,5 s reutilizando el
+    fragmento sin cambios; un documento borrado deja de servirse; aislamiento entre usuarios.
+- **Ajustes de plataforma:** catálogo M05 `implemented`; pruebas de fase y de compose; E2E de M01 elige dinámicamente
+  un módulo no implementado. Baseline re-firmado (+0 −0 ~4).
+- **Regresión:** `validate.sh` 445 pasan y 6/6 PASS (recursos ajenos sin cambios); E2E M01 17/17, M02 15/15, M03 5/5 y
+  M04 8/8.

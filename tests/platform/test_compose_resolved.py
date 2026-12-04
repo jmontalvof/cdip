@@ -19,7 +19,7 @@ def project() -> dict:
 
 
 def test_expected_services_only(project):
-    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02", "cdip-m03", "cdip-m03-db", "cdip-m04", "cdip-m14", "cdip-pg"]  # CR-0004/6/7
+    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02", "cdip-m03", "cdip-m03-db", "cdip-m04", "cdip-m05", "cdip-m14", "cdip-ollama", "cdip-pg"]  # CR-0004/6/7
     assert project["name"] == "cdip"
 
 
@@ -31,6 +31,9 @@ def test_every_service_is_hardened_and_cdip_owned(project):
             assert svc["image"].startswith("postgres:16-alpine@sha256:")
         elif name == "cdip-pg":  # shared data infrastructure (ADR-021), pinned by digest
             assert svc["image"].startswith("pgvector/pgvector:0.8.0-pg16@sha256:")
+        elif name == "cdip-ollama":  # shared local inference runtime (ADR-023), pinned by digest, models read-only
+            assert svc["image"].startswith("ollama/ollama:0.9.6@sha256:")
+            assert [v["read_only"] for v in svc["volumes"]] == [True] and not svc.get("ports")
         else:
             assert svc["image"].startswith("cdip-")
         assert svc.get("read_only") is True and "ALL" in svc.get("cap_drop", [])
@@ -42,7 +45,9 @@ def test_every_service_is_hardened_and_cdip_owned(project):
             assert "docker.sock" not in json.dumps(mount)
         expected_nets = {"cdip-m03": {"cdip-net", "cdip-m03-internal"}, "cdip-m03-db": {"cdip-m03-internal"},
                          "cdip-pg": {"cdip-data-internal"}, "cdip-m14": {"cdip-net", "cdip-data-internal"},
-                         "cdip-m04": {"cdip-net", "cdip-data-internal"}}
+                         "cdip-m04": {"cdip-net", "cdip-data-internal"},
+                         "cdip-m05": {"cdip-net", "cdip-data-internal", "cdip-ai-internal"},
+                         "cdip-ollama": {"cdip-ai-internal"}}
         assert set(svc["networks"]) == expected_nets.get(name, {"cdip-net"})
         for port in svc.get("ports", []):
             assert port["host_ip"] == "127.0.0.1" and int(port["published"]) in CDIP_PORT_RANGE
@@ -50,20 +55,20 @@ def test_every_service_is_hardened_and_cdip_owned(project):
 
 def test_ports_assigned_and_unique(project):
     published = {name: [int(p["published"]) for p in svc.get("ports", [])] for name, svc in project["services"].items()}
-    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002], "cdip-m03": [], "cdip-m03-db": [], "cdip-m04": [], "cdip-m14": [], "cdip-pg": []}
+    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002], "cdip-m03": [], "cdip-m03-db": [], "cdip-m04": [], "cdip-m05": [], "cdip-m14": [], "cdip-ollama": [], "cdip-pg": []}
 
 
 def test_networks_are_cdip_only(project):
     names = {net["name"] for net in project["networks"].values()}
-    assert names == {"cdip-net", "cdip-m03-internal", "cdip-data-internal"}
+    assert names == {"cdip-net", "cdip-m03-internal", "cdip-data-internal", "cdip-ai-internal"}
     for net in project["networks"].values():
         assert not net.get("external")
-        if net["name"] in ("cdip-m03-internal", "cdip-data-internal"):
+        if net["name"] in ("cdip-m03-internal", "cdip-data-internal", "cdip-ai-internal"):
             assert net.get("internal") is True, "M03's database network must not route outside CDIP"
 
 
 def test_volumes_are_cdip_owned_and_not_external(project):
-    assert sorted(v["name"] for v in project.get("volumes", {}).values()) == ["cdip-m03-blobs", "cdip-m03-db-data", "cdip-pg-data"]
+    assert sorted(v["name"] for v in project.get("volumes", {}).values()) == ["cdip-m03-blobs", "cdip-m03-db-data", "cdip-ollama-models", "cdip-pg-data"]
     for vol in project["volumes"].values():
         assert_owned_resource_name(vol["name"])
         assert not vol.get("external")

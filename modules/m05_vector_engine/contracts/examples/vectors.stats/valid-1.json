@@ -1,0 +1,23 @@
+{
+  "generated_at": "2026-12-04T10:00:00Z",
+  "model": "bge-m3",
+  "dimension": 1024,
+  "jobs": {
+    "queued": 0,
+    "indexing": 1,
+    "done": 5,
+    "error": 0,
+    "cancelled": 0
+  },
+  "documents_indexed": 5,
+  "documents_hidden": 1,
+  "chunks": 120,
+  "embeddings_cached": 118,
+  "embeddings_reused": 40,
+  "searches_24h": 12,
+  "avg_search_ms_24h": 85.5,
+  "offsets": {
+    "M03": 30,
+    "M04": 12
+  }
+}
