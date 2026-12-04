@@ -18,7 +18,7 @@ CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOU
 | M14 — Seguridad e identidad | **Implementado** (CR-0007): autenticación, roles ADMINISTRADOR/USUARIO, sesiones y auditoría — ver [docs/modules/M14_SECURITY_IAM.md](docs/modules/M14_SECURITY_IAM.md) |
 | M04 | Implementado (CR-0007, fase D): inteligencia documental (extracción, OCR, tablas, fragmentación). |
 | M05 | Implementado (CR-0007, fase E): motor vectorial (bge-m3 local, pgvector, búsqueda híbrida). |
-| M07 | En implementación (CR-0007): motor RAG. |
+| M07 | Implementado (CR-0007, fase F): motor RAG local con citas verificables, streaming y guardrails. |
 
 Arquitectura definitiva de **ocho módulos** (CR-0007, ADR-020): ver [MODULE_CATALOG.md](MODULE_CATALOG.md).
 

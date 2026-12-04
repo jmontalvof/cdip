@@ -3,7 +3,7 @@
 Documento de recuperación ante interrupciones. Se actualiza **después de cada fase validada** (directiva final, CR-0007).
 Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change-control/CR-0007-CONSOLIDATION-8-MODULES.md`.
 
-**Última actualización:** 2026-12-04 — fases D (`3df7473`) y E cerradas; siguiente: fase F (M07).
+**Última actualización:** 2026-12-04 — fases D (`3df7473`), E (`16f2178`) y F cerradas; siguiente: fase G (portal M02 + editor PDF).
 
 ## 1. Cómo retomar
 
@@ -21,11 +21,11 @@ Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change
 | M02 | Asistente cognitivo | Cerrado (v1); portal completo + editor PDF pendiente (fase G) | `cdip-m02` | `21b12c3` |
 | M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
 | M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | `3df7473` |
-| M05 | Motor vectorial | Implementado (fase E) | `cdip-m05` | fase E |
-| M07 | Motor RAG | Planificado (fase F), incluye `cdip-ollama` | — | — |
+| M05 | Motor vectorial | Implementado (fase E) | `cdip-m05` | `16f2178` |
+| M07 | Motor RAG | Implementado (fase F); M00 en modo `enforced` | `cdip-m07` | fase F |
 | M14 | Seguridad e identidad | Implementado (fase C) | `cdip-m14` | `60fe7c2` |
 | infra | PostgreSQL + pgvector | Desplegado (ADR-021) | `cdip-pg` | `60fe7c2` |
-| infra | Runtime local Ollama | Desplegado (ADR-023) | `cdip-ollama` | fase E |
+| infra | Runtime local Ollama | Desplegado (ADR-023) | `cdip-ollama` | `16f2178` |
 
 Módulos retirados (no reintroducir): M06→M05, M08/M09 eliminados, M10→M07+M14, M11→M07, M12→M01, M13→pruebas M07,
 M15/M16→M02.
@@ -38,8 +38,8 @@ M15/M16→M02.
 | B | Consolidación 8 módulos | Hecho `21b12c3` |
 | C | M14 + desbloqueo de escrituras M03 | Hecho `60fe7c2` |
 | D | M04 extracción, OCR, fragmentación | Hecho `3df7473` |
-| E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Hecho |
-| F | M07 RAG con Ollama, citas, guardrails, streaming | Pendiente |
+| E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Hecho `16f2178` |
+| F | M07 RAG con Ollama, citas, guardrails, streaming | Hecho |
 | G | M02 portal, visor y editor PDF con fidelidad | Pendiente |
 | H | M01 métricas reales | Pendiente |
 | I | Integración y despliegue | Pendiente |
@@ -86,12 +86,25 @@ M15/M16→M02.
 - [x] Unitarias 17/17; integración (pgvector + bge-m3 reales) 24/24; E2E `scripts/m05_e2e.sh` 4/4
 - [x] Baseline re-firmado; `validate.sh` 445 PASS 6/6; E2E M01 17/17, M02 15/15, M03 5/5, M04 8/8
 
-## 5c. Fase F (M07) — siguiente
+## 5c. Fase F (M07) — cerrada
 
-- [ ] `cdip_rag`: conversaciones (BD `cdip_m07`), recuperación vía M05 con token del usuario, generación qwen2.5 en
-  `cdip-ollama` con streaming, citas (documento, versión, página) verificadas contra el texto de M04, respuesta explícita
-  si no hay evidencia, guardrails (inyección, fuga), resumen/extracción/comparación/diferencias/informes, modelo configurable
-- [ ] Contratos `rag.*`, pruebas unitarias, integración (PG + Ollama reales), E2E, despliegue, regresión
+- [x] `cdip_rag`: tareas answer/summary/extract/compare/report, streaming NDJSON, citas verificables con `href`
+  `/documentos/{id}?version=v&pagina=p`, «sin evidencia», guardrails, conversaciones, diff, reescritura con confirmación
+- [x] Unitarias 30/30; integración 45/45 (incluye modelo real); E2E `scripts/m07_e2e.sh` 9/9; regresión completa verde
+
+## 5d. Fase G (M02 portal + editor PDF) — siguiente
+
+API que el portal debe consumir (todas con el token del usuario, vía backend M02 = BFF):
+- M14 `POST /api/v1/auth/login` (con token de servicio de M02), `/auth/logout`, `/users/me`, cambio de contraseña.
+- M03 subida (`POST /api/v1/documents`, cabeceras `X-Content-SHA256`, `X-CDIP-Metadata` b64 JSON {title, original_filename}),
+  nueva versión (`POST /documents/{id}/versions`, `X-CDIP-Version-Metadata` {original_filename, change_description}),
+  listar, versiones, contenido, restaurar (`POST /documents/{id}/versions/{v}/restore`), borrar.
+- M04 `GET /api/v1/jobs?document_id=` (progreso), páginas; M05 `GET /documents/{id}` (estado del índice).
+- M07 conversaciones, mensajes (NDJSON), `/compare/diff`, `/assist/rewrite`, `/models`.
+- Editor: operaciones reales con pikepdf/pypdf sobre una copia (rotar, borrar, reordenar, insertar páginas, unir, dividir,
+  texto/imagen/anotación/resaltado/comentario como anotaciones o contenido añadido), validación §11 (estructura,
+  metadatos, render antes/después con pypdfium2, diff visual fuera de zonas), vista previa, confirmación, guardar como
+  nueva versión en M03. Evaluar licencias PDF.js (Apache-2.0), PyMuPDF (AGPL: descartar), pikepdf (MPL-2.0), QPDF (Apache-2.0).
 
 ## 6. Requisitos pendientes por fase (resumen de la directiva)
 

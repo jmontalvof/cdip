@@ -1,0 +1,51 @@
+# M07 — RAG engine (contract: core.module-manifest@1.0.0). CR-0007: absorbs M10 (guardrails), M11 (model access) and
+# M13 (evaluation, as tests). Provider of the platform's "guardrails" and "llm" safety namespaces in M00.
+manifest_version: 1
+id: M07
+slug: cognitive-rag
+name: Cognitive RAG
+version: 0.1.0
+description: >-
+  Question answering, summaries, extraction, comparison, differences and reports over one or several of the user's
+  documents with a local LLM (Ollama, qwen2.5), streaming, verifiable citations (document, version, page) and explicit
+  'no evidence' answers. Deterministic guardrails: documents are data, never instructions; prompt injection and data
+  leakage are blocked. Retrieval always runs with the end user's own identity.
+criticality: high
+package: cdip_rag
+runtime:
+  service: cdip-m07
+  base_url: http://cdip-m07:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  owns_schemas: [cdip_m07]
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: rag.conversation, version: 1.0.0, path: contracts/rag/v1/conversation.schema.json}
+    - {name: rag.message, version: 1.0.0, path: contracts/rag/v1/message.schema.json}
+    - {name: rag.stream-event, version: 1.0.0, path: contracts/rag/v1/stream-event.schema.json}
+    - {name: rag.diff, version: 1.0.0, path: contracts/rag/v1/diff.schema.json}
+    - {name: rag.stats, version: 1.0.0, path: contracts/rag/v1/stats.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+    - documents.document@^1.1
+    - docintel.chunk@^1.0
+    - vectors.search-request@^1.0
+    - vectors.search-result@^1.0
+    - iam.introspection@^1.0
+capabilities:
+  - rag.answer
+  - rag.summary
+  - rag.extraction
+  - rag.comparison
+  - rag.report
+  - rag.guardrails
+  - rag.llm
+events:
+  publishes: []
+  subscribes: []

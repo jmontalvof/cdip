@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-04T10:00:00Z",
+  "default_model": "qwen2.5:7b",
+  "models": [
+    {
+      "name": "qwen2.5:7b",
+      "available": true
+    }
+  ],
+  "conversations": 3,
+  "answers": 9,
+  "queries_24h": 9,
+  "queries_by_task_24h": {
+    "answer": 6,
+    "summary": 1,
+    "extract": 1,
+    "compare": 1,
+    "report": 0
+  },
+  "avg_latency_ms_24h": 42000,
+  "avg_first_token_ms_24h": 30000,
+  "no_evidence_24h": 1,
+  "errors_24h": 0,
+  "guardrail_events_24h": [
+    {
+      "stage": "input",
+      "kind": "system_prompt",
+      "action": "blocked",
+      "count": 1
+    }
+  ]
+}

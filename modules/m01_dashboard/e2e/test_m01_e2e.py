@@ -315,8 +315,10 @@ def test_phase_registered(page: Page):
     for m in ov["modules"][2:]:
         expected = "NOT_IMPLEMENTED" if m["catalog_status"] == "planned" else "HEALTHY"
         expect(page.locator(f'[data-node="{m["id"]}"]')).to_have_attribute("data-status", expected, timeout=20000)
-    expect(page.get_by_test_id("safety-mode")).to_have_text("Bloqueo preventivo")
-    expect(page.get_by_test_id("safety-mode")).to_have_attribute("data-value", "fail_closed")
+    # CR-0007: the mode follows M00's real safety status ("enforced" once M07 and M14 are running)
+    mode = ov["safety"]["mode"]
+    expect(page.get_by_test_id("safety-mode")).to_have_text({"fail_closed": "Bloqueo preventivo", "enforced": "Controles aplicados"}[mode])
+    expect(page.get_by_test_id("safety-mode")).to_have_attribute("data-value", mode)
     expect(page.get_by_test_id("registration-status")).to_have_text("Registrado")
     expect(page.get_by_test_id("registration-status")).to_have_attribute("data-value", "registered")
     shot(page, "dashboard-registered")

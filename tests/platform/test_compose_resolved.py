@@ -19,7 +19,7 @@ def project() -> dict:
 
 
 def test_expected_services_only(project):
-    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02", "cdip-m03", "cdip-m03-db", "cdip-m04", "cdip-m05", "cdip-m14", "cdip-ollama", "cdip-pg"]  # CR-0004/6/7
+    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02", "cdip-m03", "cdip-m03-db", "cdip-m04", "cdip-m05", "cdip-m07", "cdip-m14", "cdip-ollama", "cdip-pg"]  # CR-0004/6/7
     assert project["name"] == "cdip"
 
 
@@ -47,6 +47,7 @@ def test_every_service_is_hardened_and_cdip_owned(project):
                          "cdip-pg": {"cdip-data-internal"}, "cdip-m14": {"cdip-net", "cdip-data-internal"},
                          "cdip-m04": {"cdip-net", "cdip-data-internal"},
                          "cdip-m05": {"cdip-net", "cdip-data-internal", "cdip-ai-internal"},
+                         "cdip-m07": {"cdip-net", "cdip-data-internal", "cdip-ai-internal"},
                          "cdip-ollama": {"cdip-ai-internal"}}
         assert set(svc["networks"]) == expected_nets.get(name, {"cdip-net"})
         for port in svc.get("ports", []):
@@ -55,7 +56,7 @@ def test_every_service_is_hardened_and_cdip_owned(project):
 
 def test_ports_assigned_and_unique(project):
     published = {name: [int(p["published"]) for p in svc.get("ports", [])] for name, svc in project["services"].items()}
-    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002], "cdip-m03": [], "cdip-m03-db": [], "cdip-m04": [], "cdip-m05": [], "cdip-m14": [], "cdip-ollama": [], "cdip-pg": []}
+    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002], "cdip-m03": [], "cdip-m03-db": [], "cdip-m04": [], "cdip-m05": [], "cdip-m07": [], "cdip-m14": [], "cdip-ollama": [], "cdip-pg": []}
 
 
 def test_networks_are_cdip_only(project):

@@ -161,3 +161,33 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
   un módulo no implementado. Baseline re-firmado (+0 −0 ~4).
 - **Regresión:** `validate.sh` 445 pasan y 6/6 PASS (recursos ajenos sin cambios); E2E M01 17/17, M02 15/15, M03 5/5 y
   M04 8/8.
+
+### Fase F — M07 Motor RAG (2026-12-04)
+
+- **M07** (`cdip_rag`):
+  - pregunta-respuesta, resumen, extracción, comparación e informe sobre los documentos del usuario, con `qwen2.5:7b`
+    (por defecto) o `qwen2.5:1.5b` locales;
+  - streaming NDJSON y citas verificables (documento, versión, página y enlace al visor);
+  - respuesta explícita cuando no hay evidencia;
+  - guardrails deterministas de entrada, contexto y salida, con el documento tratado como dato;
+  - conversaciones privadas, comparación determinista de versiones y reescritura asistida con confirmación.
+  - Contratos `rag.*@1.0.0` bloqueados. M00 pasa a modo de seguridad `enforced` (guardrails M07 + iam M14 en `running`).
+- **Pruebas:**
+  - unitarias 30/30;
+  - integración con PostgreSQL real: 45/45 (15 de integración y 30 unitarias). Incluye 4 con el modelo local real:
+    respuesta citada correcta en 21 s, inyección en el documento ignorada, falta de evidencia declarada y reescritura;
+  - E2E operativa (`scripts/m07_e2e.sh`) 9/9 sobre la cadena real M14 → M03 → M04 → M05 → M07 con `qwen2.5:7b`:
+    - respuesta citada en 27 s (primer token a los 25 s), con el extracto citado comprobado literalmente en la página;
+    - «sin evidencia» en 0,3 s;
+    - inyección ignorada y petición del prompt bloqueada;
+    - resumen con citas de varias páginas;
+    - privacidad entre usuarios y diff entre versiones.
+- **Ajustes de plataforma:**
+  - catálogo con los 8 módulos `implemented`;
+  - la prueba «módulo planned no se registra» pasa a «ID retirado (M06) no se registra»;
+  - las E2E de M01 y M02 leen el modo de seguridad real de M00;
+  - `OLLAMA_MAX_LOADED_MODELS=3`;
+  - baseline re-firmado (+0 −0 ~4).
+- **Regresión:**
+  - `validate.sh`: 475 pasan y 6/6 PASS;
+  - E2E: M01 17/17, M02 15/15, M03 5/5, M04 8/8 y M05 4/4.

@@ -1,0 +1,81 @@
+# M07 RAG engine — independent Compose file, included by the root docker-compose.yml. CR-0007.
+# No host ports: reached by CDIP modules over cdip-net. Database: cdip_m07 in cdip-pg (cdip-data-internal).
+# Generation: local runtime cdip-ollama on cdip-ai-internal (no Internet egress, ADR-023). No depends_on.
+services:
+  cdip-m07:
+    build:
+      context: ../..
+      dockerfile: modules/m07_cognitive_rag/Dockerfile
+    image: cdip-m07:0.1.0
+    container_name: cdip-m07
+    hostname: cdip-m07
+    environment:
+      CDIP_M07_ENVIRONMENT: prod
+      CDIP_M07_BIND_HOST: 0.0.0.0
+      CDIP_M07_ALLOW_NON_LOOPBACK_BIND: "true"
+      CDIP_M07_CORE_URL: http://cdip-core:8000
+      CDIP_M07_PUBLIC_BASE_URL: http://cdip-m07:8000
+      CDIP_M07_SELF_REGISTER: "true"
+      CDIP_M07_REGISTRATION_INTERVAL_S: "15"
+      CDIP_M07_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+      CDIP_M07_DB_HOST: cdip-pg
+      CDIP_M07_DB_PASSWORD_FILE: /run/secrets/cdip_m07_db_password
+      CDIP_M07_IAM_URL: http://cdip-m14:8000
+      CDIP_M07_REPOSITORY_URL: http://cdip-m03:8000
+      CDIP_M07_DOCINTEL_URL: http://cdip-m04:8000
+      CDIP_M07_VECTORS_URL: http://cdip-m05:8000
+      CDIP_M07_OLLAMA_URL: http://cdip-ollama:11434
+      CDIP_M07_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m07
+      CDIP_M07_DEFAULT_MODEL: qwen2.5:7b
+      CDIP_M07_ALLOWED_MODELS: qwen2.5:7b,qwen2.5:1.5b
+      CDIP_M07_LLM_THREADS: "8"
+      CDIP_M07_MAX_CONCURRENT_GENERATIONS: "2"
+      CDIP_M07_HTTP_TIMEOUT_S: "120"
+    secrets:
+      - cdip_registration_token
+      - cdip_m07_db_password
+      - cdip_service_token_m07
+    networks:
+      - cdip-net
+      - cdip-data-internal
+      - cdip-ai-internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+          pids: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-net:
+    name: cdip-net
+    driver: bridge
+  cdip-data-internal:
+    name: cdip-data-internal
+    driver: bridge
+    internal: true
+  cdip-ai-internal:
+    name: cdip-ai-internal
+    driver: bridge
+    internal: true
+
+secrets:
+  cdip_registration_token:
+    file: ../../secrets/cdip_registration_token
+  cdip_m07_db_password:
+    file: ../../secrets/cdip_m07_db_password
+  cdip_service_token_m07:
+    file: ../../secrets/cdip_service_token_m07

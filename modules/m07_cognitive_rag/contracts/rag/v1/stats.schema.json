@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/rag.stats/1.0.0",
+  "title": "RAG Statistics",
+  "description": "Aggregated query, latency and guardrail metrics for the administrative portal. No question or answer text.",
+  "x-cdip-contract": {
+    "name": "rag.stats",
+    "version": "1.0.0",
+    "owner": "M07",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generated_at",
+    "default_model",
+    "models",
+    "conversations",
+    "answers",
+    "queries_24h",
+    "queries_by_task_24h",
+    "avg_latency_ms_24h",
+    "avg_first_token_ms_24h",
+    "no_evidence_24h",
+    "errors_24h",
+    "guardrail_events_24h"
+  ],
+  "properties": {
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "default_model": {
+      "type": "string"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "available"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "conversations": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "answers": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "queries_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "queries_by_task_24h": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "answer",
+        "summary",
+        "extract",
+        "compare",
+        "report"
+      ],
+      "properties": {
+        "answer": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "summary": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "extract": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compare": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "report": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "avg_latency_ms_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "avg_first_token_ms_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "no_evidence_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "errors_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "guardrail_events_24h": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stage",
+          "kind",
+          "action",
+          "count"
+        ],
+        "properties": {
+          "stage": {
+            "enum": [
+              "input",
+              "context",
+              "output"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "blocked",
+              "neutralised",
+              "flagged",
+              "redacted"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

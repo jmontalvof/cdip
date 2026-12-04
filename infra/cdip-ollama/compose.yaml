@@ -13,7 +13,7 @@ services:
       OLLAMA_MODELS: /models/models
       OLLAMA_NOPRUNE: "1"
       OLLAMA_NUM_PARALLEL: "2"
-      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_MAX_LOADED_MODELS: "3"
       OLLAMA_MAX_QUEUE: "32"
       OLLAMA_KEEP_ALIVE: 30m
       HOME: /tmp

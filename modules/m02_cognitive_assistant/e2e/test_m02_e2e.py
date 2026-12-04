@@ -199,7 +199,8 @@ def test_layout_adapts_without_clipped_text(browser, width, height):
 def test_phase_reachable(page: Page):
     body = portal(page)
     assert body["availability_checked"] is True and body["summary"]["available"] == 0
-    assert body["security"] == {"uploads_allowed": False, "agent_execution_allowed": False}
+    safety = page.request.get(CORE + "/api/v1/integration/safety").json()  # CR-0007: follows M00's real mode
+    assert body["security"] == {"uploads_allowed": False, "agent_execution_allowed": safety["agent_execution_allowed"]}
     expect(page.get_by_test_id("availability-chip")).to_have_attribute("data-state", "checked")
     expect(page.get_by_test_id("availability-chip")).to_contain_text("0 de 13 funciones disponibles")
     record = page.request.get(CORE + "/api/v1/modules/M02")

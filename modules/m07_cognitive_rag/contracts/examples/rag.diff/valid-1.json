@@ -1,0 +1,31 @@
+{
+  "a": {
+    "document_id": "01a242ef-8121-7c2b-8547-77e3269477ad",
+    "version": 1,
+    "title": "Normativa",
+    "lines": 40
+  },
+  "b": {
+    "document_id": "01a242ef-8121-7c2b-8547-77e3269477ad",
+    "version": 2,
+    "title": "Normativa",
+    "lines": 41
+  },
+  "similarity": 0.97,
+  "identical": false,
+  "summary": {
+    "added": 1,
+    "removed": 0,
+    "changed": 1
+  },
+  "changes": [
+    {
+      "kind": "changed",
+      "page_a": 1,
+      "page_b": 1,
+      "text_a": "diez años",
+      "text_b": "quince años"
+    }
+  ],
+  "truncated": false
+}
