@@ -18,7 +18,8 @@ from . import GiB, MiB
 
 ENV_PREFIX = "CDIP_M03_"
 MODULE_DIR = Path(__file__).resolve().parents[2]
-_SECRET_FILES = {"registration_token_file": "registration_token", "db_password_file": "db_password"}
+_SECRET_FILES = {"registration_token_file": "registration_token", "db_password_file": "db_password",
+                 "service_token_file": "service_token"}
 
 
 class ConfigError(ValueError):
@@ -44,6 +45,11 @@ class DocumentsSettings(BaseModel):
     core_poll_interval_s: float = Field(default=10.0, ge=0, le=300)
     public_base_url: str = "http://cdip-m03:8000"
     registration_token: SecretStr | None = None
+    # ---- identity (M14, CR-0007): writes require a user authenticated by M14; without it they stay blocked
+    iam_url: str | None = None
+    service_token: SecretStr | None = None
+    iam_timeout_s: float = Field(default=3.0, gt=0, le=10)
+    iam_cache_ttl_s: float = Field(default=15.0, ge=0, le=120)
     # ---- own PostgreSQL (cdip-m03-db, schema cdip_m03)
     db_host: str = "127.0.0.1"
     db_port: int = Field(default=5432, ge=1, le=65535)
@@ -71,6 +77,8 @@ class DocumentsSettings(BaseModel):
     pdf_check_timeout_s: float = Field(default=20.0, gt=0, le=300)
     pdf_check_memory_mib: int = Field(default=192, ge=96, le=4096)
     pdf_check_cpu_s: int = Field(default=15, ge=1, le=300)
+    # At most this many validation subprocesses run at once (others wait their turn; the timeout starts when they run)
+    pdf_check_concurrency: int = Field(default=2, ge=1, le=16)
     module_dir: Path = MODULE_DIR
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
@@ -86,6 +94,17 @@ class DocumentsSettings(BaseModel):
         if not _cdip_host(v):
             raise ValueError(f"db_host must be a CDIP service or loopback: {v!r}")
         return v
+
+    @field_validator("iam_url")
+    @classmethod
+    def _iam_url(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        parts = urlsplit(v)
+        if parts.scheme not in ("http", "https") or parts.username or parts.password or parts.path not in ("", "/") \
+                or not _cdip_host(parts.hostname or ""):
+            raise ValueError(f"iam_url must be a CDIP service or loopback URL: {v!r}")
+        return v.rstrip("/")
 
     @field_validator("core_url", "public_base_url")
     @classmethod
@@ -113,6 +132,8 @@ class DocumentsSettings(BaseModel):
             raise ValueError("non-loopback bind_host requires allow_non_loopback_bind=true (container only)")
         if self.self_register and self.registration_token is None:
             raise ValueError("self_register requires a registration token (CDIP_M03_REGISTRATION_TOKEN_FILE)")
+        if self.iam_url and (self.service_token is None or len(self.service_token.get_secret_value()) < 32):
+            raise ValueError("iam_url requires a service token of at least 32 characters (CDIP_M03_SERVICE_TOKEN_FILE)")
         if self.max_document_bytes > self.storage_quota_bytes:
             raise ValueError("max_document_bytes cannot exceed storage_quota_bytes")
         return self

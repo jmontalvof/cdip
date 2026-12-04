@@ -3,7 +3,7 @@
 # - No host ports (D4): consumed by CDIP modules over cdip-net only.
 # - Own PostgreSQL (D1) reachable ONLY on the internal network cdip-m03-internal (internal: true).
 # - Own content-addressed volume (D2). No depends_on: M03 starts and serves health even if its DB or M00 is down.
-# - Writes are blocked in code until M14 (policy.INGESTION_ALLOWED = False); not configurable here.
+# - Writes only from users authenticated by M14 (CR-0007); anonymous writes are impossible (policy.py).
 services:
   cdip-m03:
     build:
@@ -28,6 +28,9 @@ services:
       CDIP_M03_DB_USER: cdip_m03_app
       CDIP_M03_DB_PASSWORD_FILE: /run/secrets/cdip_m03_db_app_password
       CDIP_M03_BLOB_ROOT: /var/lib/cdip-m03/blobs
+      # CR-0007: writes only from users authenticated by M14 (fail-closed if M14 is unreachable)
+      CDIP_M03_IAM_URL: http://cdip-m14:8000
+      CDIP_M03_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m03
       # Approved limits (D5), configurable: 100 MiB per document, 20 GiB quota, 30 days before purge.
       CDIP_M03_MAX_DOCUMENT_BYTES: "104857600"
       CDIP_M03_STORAGE_QUOTA_BYTES: "21474836480"
@@ -37,6 +40,7 @@ services:
     secrets:
       - cdip_registration_token
       - cdip_m03_db_app_password
+      - cdip_service_token_m03
     volumes:
       - cdip-m03-blobs:/var/lib/cdip-m03/blobs
     networks:
@@ -130,3 +134,5 @@ secrets:
     file: ../../secrets/cdip_m03_db_admin_password
   cdip_m03_db_app_password:
     file: ../../secrets/cdip_m03_db_app_password
+  cdip_service_token_m03:
+    file: ../../secrets/cdip_service_token_m03

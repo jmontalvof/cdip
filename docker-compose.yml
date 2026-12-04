@@ -1,4 +1,4 @@
-# CDIP — Docker Compose. Phase 0: only M00 Core is deployed.
+# CDIP — Docker Compose (CR-0007: eight modules + shared infrastructure cdip-pg and cdip-ollama).
 # Rules: every resource is named cdip-*, ports bind to 127.0.0.1 in 17000-17099,
 # no external networks/volumes, no docker.sock, no host networking, explicit limits.
 name: cdip
@@ -8,6 +8,8 @@ include:
   - modules/m01_dashboard/compose.yaml
   - modules/m02_cognitive_assistant/compose.yaml
   - modules/m03_document_repository/compose.yaml
+  - infra/cdip-pg/compose.yaml
+  - modules/m14_security_iam/compose.yaml
 
 services:
   cdip-core:

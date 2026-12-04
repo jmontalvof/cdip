@@ -1,8 +1,11 @@
 {
   "documents.document-version@1.0.0": "ba1c1d0eff446f5526646808aa75ff898181c6212049f7a248460811d0b66f67",
+  "documents.document-version@1.1.0": "8d99f5ff1661e3b1207213425dcacb7bb669cc0d6de53dab755bcb0f77dd1225",
   "documents.document@1.0.0": "948b6a9f44fbc891c0772b15b1ef39b1c2290ea7911128cd5f5eee1acae1903e",
+  "documents.document@1.1.0": "fc146d67c947110b843ea27111bfcaf1ba7d231379d83f927a6597e6c21d9737",
   "documents.ingest-request@1.0.0": "2b782994b7af9e0f0c11b2d0be9936b70eab889695148130566c536e8b46446d",
   "documents.integrity-report@1.0.0": "afeeb3a5c6894c68b893d4cf6bf785afdb2f1f7e37ff1080d1ff9c12caa3f4b6",
   "documents.lifecycle-event@1.0.0": "2901c402fb91e90f4580f95ae5b7e5c80da7ca53a5357d0a10ee5c313e256793",
+  "documents.lifecycle-event@1.1.0": "a230314ceedffcd553e66372d3ef457b9b6e565976a364957eb6eab9a522b909",
   "documents.stats@1.0.0": "1fdbcafb66428055b3e60378e26f10295059d33737caf8d4dc56d1ade8a9a99c"
 }

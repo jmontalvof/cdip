@@ -1,0 +1,6 @@
+{
+  "iam.audit-event@1.0.0": "6e8cb5507e429e7fc06ee664cfeacdd75238000a572e97e28d9aaf0aac0eb7fd",
+  "iam.introspection@1.0.0": "14946f1bcf49c7aacc2b66bbf1d814ddd9725936c563e23d808f8eb7d53bad1b",
+  "iam.stats@1.0.0": "8dc3c0ad4807ed1c7c687a3821903b014de5ab1236235955335e03656f83dcc1",
+  "iam.user@1.0.0": "660f3284b0ad3af649778c363d231bd5fc33bd1b238f3569e5d22e5d6b4bd0a6"
+}

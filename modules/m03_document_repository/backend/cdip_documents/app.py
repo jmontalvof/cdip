@@ -1,6 +1,8 @@
 """M03 Document Repository HTTP API v1 (no UI, no host port: consumed by CDIP modules over cdip-net).
 
-Writes are blocked (403 ingestion_disabled) unless the application is built with ingestion_allowed=True, which
+CR-0007: writes are accepted only from users authenticated by M14 (session introspection); service identities may
+read any document (M04 processing) but never write. Without an identity provider every write is blocked
+(403 ingestion_disabled). The isolated test environment may build the app with ingestion_allowed=True, which
 only the isolated test environment does (policy.INGESTION_ALLOWED stays False until M14). The write gate is the
 first thing every write route evaluates: no byte of the body is read and the database is not touched.
 """
@@ -29,14 +31,15 @@ from .config import DocumentsSettings
 from .core_client import CoreClient, CoreUnavailable
 from .db import Database, DatabaseUnavailable, MigrationError
 from .errors import ApiError
+from .iam_client import IdentityUnavailable, Introspector, Principal, Unauthenticated
 from .policy import DEFAULT_SUBJECT, INGESTION_ALLOWED
 from .registration import Registrar
-from .service import IntegrityFailure, MetadataPatch, Repository, parse_metadata_header
+from .service import IntegrityFailure, MetadataPatch, Repository, parse_metadata_header, parse_version_header
 from .storage import BlobStore, InsufficientStorage, StorageError
 
 log = logging.getLogger("cdip.documents")
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
-_SUBJECT_RE = re.compile(r"^[a-z]+:[A-Za-z0-9._@-]{1,64}$")
+_SUBJECT_RE = re.compile(r"^[a-z]+:[A-Za-z0-9._@-]{1,64}$")  # test harness subjects only
 CONTENT_CSP = "sandbox; default-src 'none'"  # a PDF opened from the API can never run scripts in the browser
 WRITE_ACTIONS = ("archive", "restore", "release")
 
@@ -52,7 +55,8 @@ def now_iso() -> str:
 
 
 def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: bool = INGESTION_ALLOWED,
-               subject_header: str | None = None, client: CoreClient | None = None) -> FastAPI:
+               subject_header: str | None = None, client: CoreClient | None = None,
+               introspector: Introspector | None = None) -> FastAPI:
     """Build the app. ``ingestion_allowed`` and ``subject_header`` exist ONLY for the isolated test environment;
     the operational entry point (__main__) never passes them."""
     settings = settings or DocumentsSettings.from_env()
@@ -73,17 +77,41 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
                              "storage_error": None, "last_reconcile": None, "last_purge": None, "last_verify": None}
     requests: dict[tuple[str, str], int] = {}
 
-    def subject_of(request: Request) -> str:
-        if subject_header:
+    if introspector is None and settings.iam_url and not subject_header:
+        introspector = Introspector(settings.iam_url, settings.service_token.get_secret_value(),
+                                    settings.iam_timeout_s, settings.iam_cache_ttl_s)
+    writes_enabled = bool(subject_header and ingestion_allowed) or (introspector is not None and not subject_header)
+
+    async def principal(request: Request) -> Principal:
+        if subject_header:  # isolated test environment only
             value = request.headers.get(subject_header, "")
             if not _SUBJECT_RE.match(value):
                 raise ApiError(400, "invalid_request", f"cabecera {subject_header} no válida")
-            return value
-        return DEFAULT_SUBJECT
+            return Principal("test", value, "USUARIO")
+        if introspector is not None:
+            h = request.headers.get("authorization", "")
+            try:
+                return await introspector.principal(h[7:].strip() if h.lower().startswith("bearer ") else None)
+            except Unauthenticated:
+                raise ApiError(401, "unauthenticated")
+            except IdentityUnavailable:
+                raise ApiError(503, "identity_unavailable")  # fail-closed
+        return Principal("anonymous", DEFAULT_SUBJECT, "NONE")
 
-    def gate() -> None:
-        if not ingestion_allowed:
+    async def reader(request: Request) -> str | None:
+        """Owner scope for reads: own documents for users, every document for service identities."""
+        p = await principal(request)
+        request.state.principal = p
+        return None if p.is_service else p.subject
+
+    async def writer(request: Request) -> str:
+        if not writes_enabled:
             raise ApiError(403, "ingestion_disabled")
+        p = await principal(request)
+        request.state.principal = p
+        if p.kind not in ("user", "test"):
+            raise ApiError(403, "forbidden")  # services never write documents
+        return p.subject
 
     async def loop(name: str, interval: float, fn: Callable, initial_delay: float = 0) -> None:
         await asyncio.sleep(initial_delay)
@@ -155,6 +183,8 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
         await asyncio.gather(*tasks, return_exceptions=True)
         await db.close()
         await client.aclose()
+        if introspector is not None:
+            await introspector.aclose()
 
     app = FastAPI(title="CDIP M03 Document Repository", version=__version__, lifespan=lifespan,
                   docs_url="/docs" if settings.environment != "prod" else None, redoc_url=None)
@@ -239,7 +269,7 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
         lines = ["# HELP cdip_m03_http_requests_total HTTP requests handled by M03",
                  "# TYPE cdip_m03_http_requests_total counter"]
         lines += [f'cdip_m03_http_requests_total{{path="{p}",status="{s}"}} {n}' for (p, s), n in sorted(requests.items())]
-        gauges = {"ingestion_allowed": int(ingestion_allowed), "database_up": int(db.pool is not None),
+        gauges = {"ingestion_allowed": int(writes_enabled), "database_up": int(db.pool is not None),
                   "core_reachable": int(state["core_reachable"]), "process_max_rss_bytes": rss,
                   "registered": int(registrar.state["status"] == "registered")}
         try:
@@ -262,7 +292,8 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
     @app.get("/api/v1/config")
     def config() -> dict[str, Any]:
         return {"module_id": MODULE_ID, "version": __version__, "locale": "es-ES",
-                "ingestion_allowed": ingestion_allowed, "max_document_bytes": settings.max_document_bytes,
+                "ingestion_allowed": writes_enabled, "writes_require": "usuario autenticado (M14)",
+                "max_document_bytes": settings.max_document_bytes,
                 "storage_quota_bytes": settings.storage_quota_bytes, "retention_days": settings.retention_days,
                 "accepted_media_types": ["application/pdf"]}
 
@@ -270,19 +301,19 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
     async def list_documents(request: Request, limit: int = Query(20, ge=1, le=100), cursor: str | None = None,
                              state_: str | None = Query(None, alias="state", pattern="^(stored|archived|deleted|purged|quarantined)$"),
                              tag: str | None = Query(None, max_length=50)):
-        return await repo.list_documents(subject_of(request), limit, cursor, state_, tag)
+        return await repo.list_documents(await reader(request), limit, cursor, state_, tag)
 
     @app.get("/api/v1/documents/{doc_id}")
     async def get_document(request: Request, doc_id: str):
-        return await repo.get_document(subject_of(request), parse_id(doc_id))
+        return await repo.get_document(await reader(request), parse_id(doc_id))
 
     @app.get("/api/v1/documents/{doc_id}/versions")
     async def versions(request: Request, doc_id: str):
-        return {"items": await repo.versions(subject_of(request), parse_id(doc_id))}
+        return {"items": await repo.versions(await reader(request), parse_id(doc_id))}
 
     @app.get("/api/v1/documents/{doc_id}/versions/{version}/content")
     async def content(request: Request, doc_id: str, version: int):
-        meta, body = await repo.open_content(subject_of(request), parse_id(doc_id), version, request.state.cid)
+        meta, body = await repo.open_content(await reader(request), parse_id(doc_id), version, request.state.cid)
 
         async def guarded():
             try:
@@ -299,18 +330,20 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
 
     @app.get("/api/v1/documents/{doc_id}/integrity")
     async def integrity(request: Request, doc_id: str, version: int | None = Query(None, ge=1)):
-        return await repo.integrity_report(subject_of(request), parse_id(doc_id), version, request.state.cid)
+        return await repo.integrity_report(await reader(request), parse_id(doc_id), version, request.state.cid)
 
     @app.get("/api/v1/events")
     async def events(request: Request, after: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
-        return await repo.events(subject_of(request), after, limit)
+        return await repo.events(await reader(request), after, limit)
 
     @app.get("/api/v1/stats")
-    async def stats():
-        return await repo.stats(ingestion_allowed)
+    async def stats(request: Request):
+        await reader(request)
+        return await repo.stats(writes_enabled)
 
     @app.get("/api/v1/consistency")
-    async def consistency():
+    async def consistency(request: Request):
+        await reader(request)
         return await repo.consistency()
 
     # ------------------------------------------------------------------ write API (gated, fail-closed)
@@ -327,8 +360,7 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
 
     @app.post("/api/v1/documents", status_code=201)
     async def upload(request: Request):
-        gate()
-        subject = subject_of(request)
+        subject = await writer(request)
         meta = parse_metadata_header(request.headers.get("x-cdip-metadata"))
         doc, reused = await repo.ingest(subject, meta, request.stream(), length_header(request), sha_header(request),
                                         request.state.cid)
@@ -336,16 +368,22 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
 
     @app.post("/api/v1/documents/{doc_id}/versions", status_code=201)
     async def new_version(request: Request, doc_id: str, filename: str | None = Query(None, max_length=255)):
-        gate()
-        subject = subject_of(request)
+        subject = await writer(request)
+        vm = parse_version_header(request.headers.get("x-cdip-version-metadata"))
         doc, reused = await repo.ingest(subject, None, request.stream(), length_header(request), sha_header(request),
-                                        request.state.cid, document_id=parse_id(doc_id), original_filename=filename)
+                                        request.state.cid, document_id=parse_id(doc_id), original_filename=filename,
+                                        version_meta=vm)
         return JSONResponse(doc, 201, headers={"X-CDIP-Content-Reused": str(reused).lower()})
+
+    @app.post("/api/v1/documents/{doc_id}/versions/{version}/restore", status_code=201)
+    async def restore(request: Request, doc_id: str, version: int):
+        subject = await writer(request)
+        doc, _ = await repo.restore_version(subject, parse_id(doc_id), version, request.state.cid)
+        return JSONResponse(doc, 201)
 
     @app.patch("/api/v1/documents/{doc_id}")
     async def patch(request: Request, doc_id: str):
-        gate()
-        subject = subject_of(request)
+        subject = await writer(request)
         raw = await request.body()
         if len(raw) > 16384:
             raise ApiError(413, "invalid_request")
@@ -357,14 +395,12 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
 
     @app.post("/api/v1/documents/{doc_id}/{action}")
     async def action(request: Request, doc_id: str, action: str):
-        gate()
         if action not in WRITE_ACTIONS:
             raise ApiError(404, "not_found")
-        return await repo.transition(subject_of(request), parse_id(doc_id), action, request.state.cid)
+        return await repo.transition(await writer(request), parse_id(doc_id), action, request.state.cid)
 
     @app.delete("/api/v1/documents/{doc_id}")
     async def delete(request: Request, doc_id: str):
-        gate()
-        return await repo.transition(subject_of(request), parse_id(doc_id), "delete", request.state.cid)
+        return await repo.transition(await writer(request), parse_id(doc_id), "delete", request.state.cid)
 
     return app

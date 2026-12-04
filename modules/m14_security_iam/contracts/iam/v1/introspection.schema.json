@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/iam.introspection/1.0.0",
+  "title": "Token Introspection",
+  "description": "Result of introspecting a session or service token. Inactive tokens carry no other field.",
+  "x-cdip-contract": {
+    "name": "iam.introspection",
+    "version": "1.0.0",
+    "owner": "M14",
+    "status": "stable"
+  },
+  "type": "object",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "active"
+      ],
+      "properties": {
+        "active": {
+          "const": false
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "active",
+        "kind",
+        "subject",
+        "user_id",
+        "username",
+        "display_name",
+        "role",
+        "expires_at"
+      ],
+      "properties": {
+        "active": {
+          "const": true
+        },
+        "kind": {
+          "enum": [
+            "user",
+            "service"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "^(user:[0-9a-f-]{36}|service:m[0-9]{2})$"
+        },
+        "user_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "ADMINISTRADOR",
+            "USUARIO",
+            "SERVICIO"
+          ]
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    }
+  ]
+}

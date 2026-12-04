@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/iam.audit-event/1.0.0",
+  "title": "Audit Event",
+  "description": "Append-only audit record (authentication, user administration and module operations).",
+  "x-cdip-contract": {
+    "name": "iam.audit-event",
+    "version": "1.0.0",
+    "owner": "M14",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "ts",
+    "actor",
+    "action",
+    "target",
+    "outcome",
+    "source_module",
+    "correlation_id",
+    "detail"
+  ],
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]*$"
+    },
+    "target": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "ok",
+        "denied",
+        "error"
+      ]
+    },
+    "source_module": {
+      "type": "string",
+      "pattern": "^M[0-9]{2}$"
+    },
+    "correlation_id": {
+      "type": "string"
+    },
+    "detail": {
+      "type": "object"
+    }
+  }
+}

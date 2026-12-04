@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/documents.document-version/1.1.0",
+  "title": "Document Version",
+  "description": "Immutable version of a stored document. Content is addressed by sha256 and was validated as a real PDF. active_content only REPORTS detected active elements: M03 never executes, renders or extracts them. v1.1.0 (CR-0007): traceability — author, previous version, change description and validation result.",
+  "x-cdip-contract": {
+    "name": "documents.document-version",
+    "version": "1.1.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_id",
+    "version",
+    "sha256",
+    "size_bytes",
+    "media_type",
+    "original_filename",
+    "page_count",
+    "pdf_version",
+    "encrypted",
+    "active_content",
+    "integrity",
+    "created_at",
+    "created_by",
+    "parent_version",
+    "change_description",
+    "validation"
+  ],
+  "properties": {
+    "document_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "media_type": {
+      "const": "application/pdf"
+    },
+    "original_filename": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^/\\\\\\u0000-\\u001f]+$"
+    },
+    "page_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "pdf_version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d\\.\\d$"
+    },
+    "encrypted": {
+      "type": "boolean"
+    },
+    "active_content": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "javascript",
+        "open_action",
+        "additional_actions",
+        "launch",
+        "embedded_files",
+        "rich_media",
+        "xfa"
+      ],
+      "properties": {
+        "javascript": {
+          "type": "boolean"
+        },
+        "open_action": {
+          "type": "boolean"
+        },
+        "additional_actions": {
+          "type": "boolean"
+        },
+        "launch": {
+          "type": "boolean"
+        },
+        "embedded_files": {
+          "type": "boolean"
+        },
+        "rich_media": {
+          "type": "boolean"
+        },
+        "xfa": {
+          "type": "boolean"
+        }
+      }
+    },
+    "integrity": {
+      "enum": [
+        "ok",
+        "quarantined"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "created_by": {
+      "type": "string",
+      "pattern": "^[a-z]+:[A-Za-z0-9._@:-]{1,64}$"
+    },
+    "parent_version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "change_description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "validation": {
+      "type": "object"
+    }
+  }
+}

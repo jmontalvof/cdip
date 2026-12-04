@@ -1,0 +1,10 @@
+{
+  "id": "3f2b1c4d-1111-4222-8333-944455556666",
+  "username": "Ana",
+  "display_name": "Ana",
+  "role": "USUARIO",
+  "active": true,
+  "created_at": "2026-12-04T10:00:00Z",
+  "last_login_at": null,
+  "locked": false
+}

@@ -1,0 +1,39 @@
+# M14 — Security & identity (contract: core.module-manifest@1.0.0). CR-0007.
+manifest_version: 1
+id: M14
+slug: security-iam
+name: Security & IAM
+version: 0.1.0
+description: >-
+  Authentication (scrypt password hashes, opaque session tokens stored hashed), roles ADMINISTRADOR and USUARIO,
+  session management with lockout, service identities for CDIP modules, token introspection for authorization in
+  every module, user administration and an append-only audit trail. Internal service: no host ports.
+criticality: high
+package: cdip_identity
+runtime:
+  service: cdip-m14
+  base_url: http://cdip-m14:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  owns_schemas: [cdip_m14]
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: iam.introspection, version: 1.0.0, path: contracts/iam/v1/introspection.schema.json}
+    - {name: iam.user, version: 1.0.0, path: contracts/iam/v1/user.schema.json}
+    - {name: iam.audit-event, version: 1.0.0, path: contracts/iam/v1/audit-event.schema.json}
+    - {name: iam.stats, version: 1.0.0, path: contracts/iam/v1/stats.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+capabilities:
+  - iam.authentication
+  - iam.authorization
+  - iam.audit
+events:
+  publishes: []
+  subscribes: []

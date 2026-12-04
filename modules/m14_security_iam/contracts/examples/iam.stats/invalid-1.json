@@ -1,0 +1,15 @@
+{
+  "generated_at": "2026-12-04T10:00:00Z",
+  "users": {
+    "ADMINISTRADOR": 1,
+    "USUARIO": 3
+  },
+  "active_sessions": -1,
+  "locked_users": 0,
+  "denied_last_24h": 0,
+  "logins_ok": 0,
+  "logins_failed": 0,
+  "usernames": [
+    "ana"
+  ]
+}

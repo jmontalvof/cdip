@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/documents.document/1.1.0",
+  "title": "Document",
+  "description": "Document metadata, lifecycle state and current version. A purged document is a tombstone: title emptied, no current version. v1.1.0 (CR-0007): 'owner' is present only for service identities (processing modules).",
+  "x-cdip-contract": {
+    "name": "documents.document",
+    "version": "1.1.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "state",
+    "current_version",
+    "classification",
+    "tags",
+    "legal_hold",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "purge_after",
+    "purged_at",
+    "current"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "state": {
+      "enum": [
+        "stored",
+        "archived",
+        "deleted",
+        "purged",
+        "quarantined"
+      ]
+    },
+    "current_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "classification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50,
+        "pattern": "^[\\w][\\w .:/-]{0,49}$"
+      }
+    },
+    "legal_hold": {
+      "type": "boolean"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "deleted_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "purge_after": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "purged_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "current": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "cdip://contracts/documents.document-version/1.1.0"
+        }
+      ]
+    },
+    "owner": {
+      "type": "string",
+      "pattern": "^[a-z]+:[A-Za-z0-9._@:-]{1,64}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "purged"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "current": {
+            "type": "null"
+          },
+          "current_version": {
+            "const": 0
+          },
+          "title": {
+            "const": ""
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "stored",
+              "archived",
+              "deleted",
+              "quarantined"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "current_version": {
+            "minimum": 1
+          },
+          "title": {
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}

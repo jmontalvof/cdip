@@ -1,0 +1,10 @@
+{
+  "active": true,
+  "kind": "user",
+  "subject": "user:3f2b1c4d-1111-4222-8333-944455556666",
+  "user_id": "3f2b1c4d-1111-4222-8333-944455556666",
+  "username": "ana",
+  "display_name": "Ana",
+  "role": "USUARIO",
+  "expires_at": "2026-12-04T22:00:00Z"
+}

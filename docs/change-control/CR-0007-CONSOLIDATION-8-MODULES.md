@@ -90,3 +90,31 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
 - **Resultados:**
   - E2E: M01 17/17, M02 15/15 y M03 5/5;
   - `validate.sh`: 385 pasan y 6/6 PASS.
+
+### Fase C — M14 y desbloqueo seguro de M03 (2026-12-04)
+
+- **M14** (`cdip_identity`):
+  - pruebas unitarias 16/16;
+  - integración con PostgreSQL real 7/7 (`scripts/cdip_db_integration.sh`);
+  - catálogo `implemented` y en `running` en M00. Antes de activarlo, M00 rechazó su registro mientras estaba
+    `planned`.
+- **Defectos encontrados por las pruebas reales y corregidos:**
+  - el bloqueo por intentos fallidos y la auditoría de los rechazos se perdían por el rollback;
+  - FastAPI 0.165 arrastra `opentelemetry-api` sin fijar, y la 1.46.0 rompía todas las peticiones (fijada la 1.45.3 en
+    todos los módulos);
+  - la concurrencia de la validación de PDF en M03 no estaba limitada (ahora es configurable, 2 por defecto).
+- **M03:**
+  - escrituras solo de usuarios autenticados por M14 y fail-closed;
+  - lectura de servicio para el procesamiento;
+  - migración 0002 de trazabilidad;
+  - contratos `document`, `document-version` y `lifecycle-event` en versión 1.1.0;
+  - restauración de versiones.
+
+  Pruebas: unitarias 57/57, entorno aislado completo (17 en proceso y 6 fases de servicio) y E2E operativa 5/5 con
+  identidades reales.
+- **Infraestructura:** `cdip-pg` (pgvector 0.8, PG16), con una base de datos y un rol por módulo (ADR-021).
+- **Regresión:**
+  - E2E: M01 17/17, M02 15/15 y M03 5/5;
+  - aislamiento de M03: PASS;
+  - `validate.sh`: 404 pasan y 6/6 PASS;
+  - baseline re-firmado (+0 −0 ~5).

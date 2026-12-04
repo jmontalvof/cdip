@@ -1,0 +1,10 @@
+{
+  "active": true,
+  "kind": "service",
+  "subject": "service:m04",
+  "user_id": null,
+  "username": "service:m04",
+  "display_name": "service:m04",
+  "role": "SERVICIO",
+  "expires_at": null
+}

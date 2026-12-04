@@ -13,6 +13,7 @@ Variables de entorno con prefijo `CDIP_M03_` (validación fail-closed en `cdip_d
 | `CDIP_M03_VERIFY_RATE_MIB_S` | `20` | Velocidad máxima de la verificación periódica (host compartido) |
 | `CDIP_M03_RECONCILE_INTERVAL_S` / `_GRACE_S` | `900` / `300` | Reconciliación de ficheros temporales y huérfanos |
 | `CDIP_M03_PDF_CHECK_TIMEOUT_S` / `_MEMORY_MIB` / `_CPU_S` | `20` / `192` / `15` | Límites del subproceso de validación de PDF |
+| `CDIP_M03_PDF_CHECK_CONCURRENCY` | `2` | Validaciones de PDF simultáneas como máximo (las demás esperan turno) |
 | `CDIP_M03_DB_*` | `cdip-m03-db`, `cdip_m03`, `cdip_m03_app` | Base de datos propia; contraseña desde `CDIP_M03_DB_PASSWORD_FILE` (secreto Docker) |
 
 **No configurable:** las escrituras están bloqueadas en código (`policy.INGESTION_ALLOWED = False`) hasta M14.

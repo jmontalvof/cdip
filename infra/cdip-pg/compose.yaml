@@ -1,0 +1,76 @@
+# cdip-pg — shared PostgreSQL 16 + pgvector instance for M04, M05, M07 and M14 (ADR-021). Not a module.
+# One database + one least-privilege role per module; reachable only on the internal network cdip-data-internal.
+# M03 keeps its own instance (cdip-m03-db, ADR-019). No host ports, no depends_on.
+services:
+  cdip-pg:
+    image: pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9
+    container_name: cdip-pg
+    hostname: cdip-pg
+    user: "999:999"
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=80", "-c", "password_encryption=scram-sha-256",
+              "-c", "work_mem=16MB", "-c", "maintenance_work_mem=128MB"]
+    environment:
+      POSTGRES_USER: cdip_pg_admin
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/cdip_pg_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust --data-checksums"
+    secrets:
+      - cdip_pg_admin_password
+      - cdip_m04_db_password
+      - cdip_m05_db_password
+      - cdip_m07_db_password
+      - cdip_m14_db_password
+    volumes:
+      - cdip-pg-data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - cdip-data-internal
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+      - /tmp:size=64m
+    shm_size: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-U", "cdip_pg_admin", "-d", "postgres"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1024M
+          pids: 200
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-data-internal:
+    name: cdip-data-internal
+    driver: bridge
+    internal: true
+
+volumes:
+  cdip-pg-data:
+    name: cdip-pg-data
+
+secrets:
+  cdip_pg_admin_password:
+    file: ../../secrets/cdip_pg_admin_password
+  cdip_m04_db_password:
+    file: ../../secrets/cdip_m04_db_password
+  cdip_m05_db_password:
+    file: ../../secrets/cdip_m05_db_password
+  cdip_m07_db_password:
+    file: ../../secrets/cdip_m07_db_password
+  cdip_m14_db_password:
+    file: ../../secrets/cdip_m14_db_password

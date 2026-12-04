@@ -135,7 +135,7 @@ def test_everything_persists_after_restart():
         assert body["state"] == ("deleted" if d["id"] == st["deleted"] else "stored")
     rep = httpx.get(f"{BASE}/api/v1/documents/{st['big']['id']}/integrity", headers=WHO).json()
     assert rep["status"] == "ok"
-    assert httpx.get(BASE + "/api/v1/consistency").json()["consistent"] is True
+    assert httpx.get(BASE + "/api/v1/consistency", headers=WHO).json()["consistent"] is True
     events = httpx.get(BASE + "/api/v1/events", headers=WHO).json()["items"]
     assert [e["type"] for e in events].count("document.stored") == 4
 
@@ -145,7 +145,7 @@ def test_everything_persists_after_restart():
 def test_upload_interrupted_by_container_kill():
     wait_ready()
     st = load()
-    st["before_interrupt"] = httpx.get(BASE + "/api/v1/stats").json()
+    st["before_interrupt"] = httpx.get(BASE + "/api/v1/stats", headers=WHO).json()
     save(st)
     data = corpus.large_valid_pdf(BIG, "interrupted")
     Path("/state/uploading").write_text("1")
@@ -159,10 +159,10 @@ def test_interrupted_write_leaves_no_partial_document_or_file():
     wait_ready()
     st = load()
     assert sorted((BLOBS / "tmp").iterdir()) == []  # start-up reconciliation removed the partial file
-    stats = httpx.get(BASE + "/api/v1/stats").json()
+    stats = httpx.get(BASE + "/api/v1/stats", headers=WHO).json()
     for key in ("documents", "versions", "blobs", "stored_bytes"):
         assert stats[key] == st["before_interrupt"][key], key
-    report = httpx.get(BASE + "/api/v1/consistency").json()
+    report = httpx.get(BASE + "/api/v1/consistency", headers=WHO).json()
     assert report["consistent"] is True and report["files_without_metadata"] == 0 and report["tmp_files"] == 0
     titles = [d["title"] for d in httpx.get(BASE + "/api/v1/documents?limit=100", headers=WHO).json()["items"]]
     assert "Interrumpido" not in titles
@@ -203,4 +203,4 @@ def test_database_recovery_without_data_loss():
     r = httpx.post(BASE + "/api/v1/documents", content=corpus.valid_pdf(1, "after-db"), headers={
         **WHO, "X-CDIP-Metadata": encode_metadata({"title": "Tras recuperar", "original_filename": "r.pdf"})})
     assert r.status_code == 201
-    assert httpx.get(BASE + "/api/v1/consistency").json()["consistent"] is True
+    assert httpx.get(BASE + "/api/v1/consistency", headers=WHO).json()["consistent"] is True

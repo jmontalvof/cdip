@@ -21,10 +21,10 @@ data:
   owns_buckets: [cdip-m03-blobs]
 contracts:
   provides:
-    - {name: documents.document-version, version: 1.0.0, path: contracts/documents/v1/document-version.schema.json}
-    - {name: documents.document, version: 1.0.0, path: contracts/documents/v1/document.schema.json}
+    - {name: documents.document-version, version: 1.1.0, path: contracts/documents/v1.1/document-version.schema.json}
+    - {name: documents.document, version: 1.1.0, path: contracts/documents/v1.1/document.schema.json}
     - {name: documents.ingest-request, version: 1.0.0, path: contracts/documents/v1/ingest-request.schema.json}
-    - {name: documents.lifecycle-event, version: 1.0.0, path: contracts/documents/v1/lifecycle-event.schema.json}
+    - {name: documents.lifecycle-event, version: 1.1.0, path: contracts/documents/v1.1/lifecycle-event.schema.json}
     - {name: documents.integrity-report, version: 1.0.0, path: contracts/documents/v1/integrity-report.schema.json}
     - {name: documents.stats, version: 1.0.0, path: contracts/documents/v1/stats.schema.json}
   consumes:
@@ -38,5 +38,5 @@ capabilities:
   - documents.lifecycle
 events:
   publishes:
-    - documents.lifecycle-event@1.0.0
+    - documents.lifecycle-event@1.1.0
   subscribes: []

@@ -1,0 +1,11 @@
+{
+  "seq": 1,
+  "ts": "2026-12-04T10:00:00Z",
+  "actor": "user:3f2b1c4d-1111-4222-8333-944455556666",
+  "action": "auth.login",
+  "target": "ana",
+  "outcome": "ok",
+  "source_module": "M14",
+  "correlation_id": "req-1",
+  "detail": {}
+}

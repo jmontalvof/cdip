@@ -1,0 +1,11 @@
+{
+  "seq": 1,
+  "ts": "2026-12-04T10:00:00Z",
+  "actor": "x",
+  "action": "Login",
+  "target": "",
+  "outcome": "maybe",
+  "source_module": "M14",
+  "correlation_id": "",
+  "detail": {}
+}

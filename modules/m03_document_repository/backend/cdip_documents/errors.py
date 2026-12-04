@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 MESSAGES = {
-    "ingestion_disabled": "Las escrituras de documentos están bloqueadas hasta que exista la gestión de identidades y accesos (M14).",
+    "ingestion_disabled": "Las escrituras de documentos requieren un usuario autenticado por el servicio de identidad (M14).",
+    "unauthenticated": "Se requiere iniciar sesión.",
+    "forbidden": "No tienes permisos para esta operación.",
+    "identity_unavailable": "El servicio de identidad no está disponible; la operación se ha denegado por seguridad.",
     "not_found": "El documento solicitado no existe.",
     "version_not_found": "La versión solicitada no existe.",
     "invalid_metadata": "Los metadatos del documento no son válidos.",

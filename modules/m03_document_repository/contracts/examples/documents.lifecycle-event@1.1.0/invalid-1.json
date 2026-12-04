@@ -1,0 +1,12 @@
+{
+  "seq": 1,
+  "type": "document.stored",
+  "occurred_at": "2026-12-04T10:00:00.000Z",
+  "document_id": "0192f3a4-5b6c-7d8e-9f01-23456789abcd",
+  "version": 1,
+  "correlation_id": "req-12345678",
+  "data": {
+    "state": "stored",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/iam.stats/1.0.0",
+  "title": "Identity Statistics",
+  "description": "Aggregated identity metrics for the administrative portal. No personal data.",
+  "x-cdip-contract": {
+    "name": "iam.stats",
+    "version": "1.0.0",
+    "owner": "M14",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generated_at",
+    "users",
+    "active_sessions",
+    "locked_users",
+    "denied_last_24h",
+    "logins_ok",
+    "logins_failed"
+  ],
+  "properties": {
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "users": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ADMINISTRADOR",
+        "USUARIO"
+      ],
+      "properties": {
+        "ADMINISTRADOR": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "USUARIO": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "active_sessions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "locked_users": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "denied_last_24h": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "logins_ok": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "logins_failed": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

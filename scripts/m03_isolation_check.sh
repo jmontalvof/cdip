@@ -17,7 +17,9 @@ health() { docker inspect -f '{{.State.Health.Status}}' "$1"; }
 m00_state() { curl -s -m 5 "http://127.0.0.1:17000/api/v1/modules/$1" | python3 -c "import sys,json;print(json.load(sys.stdin).get('state','absent'))" 2>/dev/null || echo absent; }
 m03_ready() { docker exec cdip-m03 python -c "import json,urllib.request;print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=5))))"; }
 m03_get() { docker exec cdip-m03 python -c "import urllib.request,urllib.error
-try: print(urllib.request.urlopen('http://127.0.0.1:8000$1',timeout=10).status)
+tok=open('/run/secrets/cdip_service_token_m03').read().strip()  # M03's own service identity (CR-0007)
+req=urllib.request.Request('http://127.0.0.1:8000$1',headers={'Authorization':'Bearer '+tok})
+try: print(urllib.request.urlopen(req,timeout=10).status)
 except urllib.error.HTTPError as e: print(e.code)"; }
 m01_visual() { curl -s -m 5 http://127.0.0.1:17001/api/v1/overview | python3 -c "import sys,json;print([m['visual_status'] for m in json.load(sys.stdin)['modules'] if m['id']=='$1'][0])"; }
 wait_until() { local what="$1"; shift; for _ in $(seq 1 120); do if "$@" >/dev/null 2>&1; then return 0; fi; sleep 1; done; echo "TIMEOUT: $what"; return 1; }

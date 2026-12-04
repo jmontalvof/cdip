@@ -1,14 +1,16 @@
 """Security policy of M03 that is deliberately NOT configurable.
 
-Document writes (upload, new version, metadata changes, lifecycle actions) stay blocked until M14 (identity and
-access management) exists. This is a code constant, not an environment variable: enabling writes in the
-operational deployment requires a reviewed code change under an approved Change Request (fail-closed).
-Write paths are exercised only in the isolated test environment (tests_isolated/), which builds the application
-explicitly with ``create_app(..., ingestion_allowed=True)`` and is never part of the operational deployment.
+CR-0006 blocked every write until M14 existed. CR-0007 (M14 operational): a write is accepted ONLY from a user
+authenticated by M14 (session token introspected by M14). There is no anonymous or configuration-based way to
+write: without an identity provider (no iam_url) or with M14 unreachable, every write is rejected (fail-closed).
+
+``INGESTION_ALLOWED`` keeps its original meaning: anonymous/unauthenticated ingestion is never allowed.
+Test-only builds (tests_isolated/) may pass ``ingestion_allowed=True`` together with a test subject header; the
+operational entry point never does.
 """
 
 INGESTION_ALLOWED = False
 
-# Until M14 there is no end-user identity: every request in the operational deployment acts as this technical
-# subject. Ownership (and duplicate detection) is always scoped to the subject, never global.
+# Owners are always identities issued by M14 ("user:<uuid>"). Kept for the isolated test harness and for
+# backwards compatibility of the CR-0006 deployment (no identity provider).
 DEFAULT_SUBJECT = "operator:local"

@@ -37,7 +37,7 @@ FULLFS = Path(os.environ.get("M03_TEST_FULLFS", "/fullfs"))
 CONTRACTS = Path(os.environ.get("M03_CONTRACTS", "/module/contracts"))
 SUBJECT_HEADER = "X-CDIP-Test-Subject"
 SCHEMAS = {json.loads(p.read_text())["x-cdip-contract"]["name"]: json.loads(p.read_text())
-           for p in (CONTRACTS / "documents/v1").glob("*.schema.json")}
+           for p in sorted((CONTRACTS / "documents").glob("v*/*.schema.json"))}  # latest version wins (v1 < v1.1)
 REGISTRY = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for s in SCHEMAS.values()])
 
 
@@ -249,7 +249,7 @@ def test_concurrent_identical_uploads_are_consistent(srv):
     assert sum(r.headers["X-CDIP-Content-Reused"] == "true" for r in responses) == 7
     assert len(get(srv.url, who, "/api/v1/documents?limit=50").json()["items"]) == 8
     assert get(srv.url, who, "/api/v1/stats").status_code == 200
-    assert httpx.get(srv.url + "/api/v1/consistency").json()["consistent"] is True
+    assert httpx.get(srv.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()["consistent"] is True
 
 
 # ================================================================ versions, lifecycle, retention, events, audit
@@ -314,7 +314,7 @@ def test_retention_purges_content_and_keeps_tombstone(tmp_path):
         time.sleep(1.5)
         assert asyncio.run(_purge(s)) == 1
         assert not s.repo.store.exists(owner_key(who), sha)  # last reference gone: content removed
-        assert httpx.get(s.url + "/api/v1/consistency").json()["consistent"] is True
+        assert httpx.get(s.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()["consistent"] is True
 
 
 async def _purge(s: Served) -> int:
@@ -385,7 +385,7 @@ def test_missing_file_and_periodic_verification(srv):
     result = asyncio.run(scrub())
     assert result["failed"] >= 1
     assert get(srv.url, who, f"/api/v1/documents/{d2['id']}").json()["state"] == "quarantined"
-    report = httpx.get(srv.url + "/api/v1/consistency").json()
+    report = httpx.get(srv.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()
     assert report["metadata_without_file"] == report["metadata_without_file_flagged"]
 
 
@@ -404,15 +404,15 @@ def test_crash_after_publish_leaves_orphan_that_reconciliation_removes(tmp_path)
         s.repo.fault_after_publish = None
         sha = hashlib.sha256(data).hexdigest()
         assert s.repo.store.exists(owner_key(who), sha)  # orphan file: content published, metadata rolled back
-        report = httpx.get(s.url + "/api/v1/consistency").json()
+        report = httpx.get(s.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()
         assert report["files_without_metadata"] == 1 and report["consistent"] is False
         assert get(s.url, who, "/api/v1/documents").json()["items"] == []  # unreachable by any reader
     # restart on the same volume: start-up reconciliation removes the orphan
     with Served(settings.model_copy(update={"port": free_port()})) as s2:
         deadline = time.time() + 20
-        while time.time() < deadline and httpx.get(s2.url + "/api/v1/consistency").json()["files_without_metadata"]:
+        while time.time() < deadline and httpx.get(s2.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()["files_without_metadata"]:
             time.sleep(0.5)
-        report = httpx.get(s2.url + "/api/v1/consistency").json()
+        report = httpx.get(s2.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()
         assert report["files_without_metadata"] == 0 and report["consistent"] is True
         assert not s2.repo.store.exists(owner_key(who), hashlib.sha256(data).hexdigest())
         # and the same upload now succeeds normally
@@ -428,7 +428,7 @@ def test_quota_is_enforced(tmp_path):
         r = upload(s.url, who, corpus.large_valid_pdf(500 * 1024, "q2"))
         assert r.status_code == 507 and r.json()["error"]["code"] == "quota_exceeded"
         assert list(s.repo.store.tmp_dir.iterdir()) == []
-        assert httpx.get(s.url + "/api/v1/consistency").json()["consistent"] is True
+        assert httpx.get(s.url + "/api/v1/consistency", headers={SUBJECT_HEADER: "user:operador"}).json()["consistent"] is True
 
 
 def test_disk_full_returns_507_and_leaves_nothing_behind(tmp_path):
@@ -506,5 +506,35 @@ def test_stats_and_pagination_conform(srv):
     page3 = get(srv.url, who, f"/api/v1/documents?limit=2&cursor={page2['next_cursor']}").json()
     seen = [d["id"] for d in page1["items"] + page2["items"] + page3["items"]]
     assert seen == list(reversed(ids)) and page3["next_cursor"] is None
-    stats = httpx.get(srv.url + "/api/v1/stats").json()
+    stats = httpx.get(srv.url + "/api/v1/stats", headers={SUBJECT_HEADER: "user:operador"}).json()
     assert conforms("documents.stats", stats) == [] and stats["ingestion_allowed"] is True
+
+
+def test_version_traceability_and_restore(srv):
+    """CR-0007: every version records author, previous version, change description and validation; restoring an
+    older version creates a NEW version with the same bytes (history is never rewritten)."""
+    who = subject()
+    v1 = corpus.valid_pdf(1, "trace-v1")
+    did = upload(srv.url, who, v1).json()["id"]
+    import base64 as _b64
+    vm = _b64.urlsafe_b64encode(json.dumps({"original_filename": "editado.pdf", "change_description": "Rotación de la página 1",
+                                            "validation": {"structure": "ok", "visual_diff_outside_zones": 0}}).encode()).decode().rstrip("=")
+    r = httpx.post(f"{srv.url}/api/v1/documents/{did}/versions", content=corpus.valid_pdf(2, "trace-v2"),
+                   headers={SUBJECT_HEADER: who, "X-CDIP-Version-Metadata": vm})
+    assert r.status_code == 201, r.text
+    cur = r.json()["current"]
+    assert conforms("documents.document", r.json()) == []
+    assert (cur["version"], cur["parent_version"], cur["change_description"]) == (2, 1, "Rotación de la página 1")
+    assert cur["validation"]["visual_diff_outside_zones"] == 0 and cur["created_by"] == who
+    assert cur["original_filename"] == "editado.pdf"
+    restored = httpx.post(f"{srv.url}/api/v1/documents/{did}/versions/1/restore", headers={SUBJECT_HEADER: who})
+    assert restored.status_code == 201, restored.text
+    v3 = restored.json()["current"]
+    assert (v3["version"], v3["parent_version"], v3["sha256"]) == (3, 2, hashlib.sha256(v1).hexdigest())
+    assert v3["change_description"] == "Restauración de la versión 1" and v3["validation"]["restored_from"] == 1
+    assert get(srv.url, who, f"/api/v1/documents/{did}/versions/3/content").content == v1
+    versions = get(srv.url, who, f"/api/v1/documents/{did}/versions").json()["items"]
+    assert [v["version"] for v in versions] == [1, 2, 3] and versions[0]["sha256"] == versions[2]["sha256"]
+    events = [e for e in get(srv.url, who, "/api/v1/events").json()["items"] if e["document_id"] == did]
+    assert all(e["data"]["owner"] == who for e in events)
+    assert all(conforms("documents.lifecycle-event", e) == [] for e in events)

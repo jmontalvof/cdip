@@ -69,6 +69,18 @@
 | Integridad | SHA-256 al escribir, al leer (el último bloque se retiene hasta verificar) y periódico; cuarentena automática | `test_corruption_is_detected_on_read_never_delivered_and_quarantined`, `test_missing_file_and_periodic_verification` |
 | Sin envío externo | M03 no hace llamadas salientes salvo a M00; base de datos en red sin salida | `test_compose_resolved.py` |
 
+## 2quinquies. Seguridad e identidad (M14, CR-0007)
+
+| Control | Implementación | Prueba |
+|---|---|---|
+| Autenticación | scrypt (sal de 16 bytes) y tiempo constante también para usuarios inexistentes | `test_scrypt_hashes_are_salted_and_verifiable` |
+| Sesiones | Token opaco de 256 bits (solo su SHA-256 en la base de datos), caducidad de 12 h, inactividad de 2 h y revocación al cambiar la contraseña, el rol o el estado | `test_logout_password_change_and_deactivation_revoke_sessions`, `test_idle_sessions_expire` |
+| Fuerza bruta | Bloqueo de 15 min tras 5 fallos, confirmado antes de responder | `test_wrong_password_and_lockout` |
+| Autorización | Roles ADMINISTRADOR y USUARIO; los servicios leen, pero no escriben documentos; aislamiento entre usuarios en M03 | `test_roles_and_user_administration`, E2E de M03 `test_authenticated_user_full_document_cycle` |
+| Fail-closed | Sin token: 401. Con M14 caído: 503 y la operación se deniega | `test_identity_is_required_and_fail_closed` |
+| Secretos | Contraseñas de base de datos, del administrador inicial y tokens de servicio en `secrets/` (permisos 700, fuera de Git), montados como secretos de Docker | `test_secrets_come_from_ignored_local_files` |
+| Auditoría | Registro de solo inserción en M14 (autenticación y usuarios) y M03 (documentos) | `test_audit_trail_is_recorded_and_append_only` |
+
 ## 3. Riesgos conocidos y pendientes
 
 - **Sin IAM todavía (M14).** El token de registro es un secreto compartido para la máquina, no identidad de usuario.

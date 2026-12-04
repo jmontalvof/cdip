@@ -98,6 +98,34 @@ class IngestRequest(BaseModel):
         return v
 
 
+class VersionMeta(BaseModel):
+    """Metadata of a new version (header X-CDIP-Version-Metadata, base64url JSON). CR-0007."""
+    model_config = ConfigDict(extra="forbid")
+
+    original_filename: str | None = Field(default=None, max_length=255)
+    change_description: str = Field(default="", max_length=500)
+    validation: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("validation")
+    @classmethod
+    def _small(cls, v: dict) -> dict:
+        if len(json.dumps(v)) > 16384:
+            raise ValueError("validation report too large")
+        return v
+
+
+def parse_version_header(raw: str | None) -> VersionMeta:
+    if not raw:
+        return VersionMeta()
+    if len(raw) > 32768:
+        raise ApiError(422, "invalid_metadata", "X-CDIP-Version-Metadata demasiado grande")
+    try:
+        data = json.loads(base64.urlsafe_b64decode((raw + "=" * (-len(raw) % 4)).encode("ascii")).decode("utf-8"))
+        return VersionMeta.model_validate(data)
+    except (ValueError, ValidationError, UnicodeError) as exc:
+        raise ApiError(422, "invalid_metadata", type(exc).__name__) from exc
+
+
 class MetadataPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -150,10 +178,21 @@ def version_dict(r: Any) -> dict[str, Any]:
             "size_bytes": r["size_bytes"], "media_type": r["media_type"], "original_filename": r["original_filename"],
             "page_count": r["page_count"], "pdf_version": r["pdf_version"], "encrypted": r["encrypted"],
             "active_content": json.loads(r["active_content"]) if isinstance(r["active_content"], str) else r["active_content"],
-            "integrity": r["integrity"], "created_at": iso(r["created_at"])}
+            "integrity": r["integrity"], "created_at": iso(r["created_at"]),
+            # documents.document-version@1.1.0 (CR-0007): traceability of every version
+            "created_by": r["created_by"], "parent_version": r["parent_version"],
+            "change_description": r["change_description"],
+            "validation": json.loads(r["validation"]) if isinstance(r["validation"], str) else r["validation"]}
 
 
-def document_dict(d: Any, current: Any | None) -> dict[str, Any]:
+def document_dict(d: Any, current: Any | None, with_owner: bool = False) -> dict[str, Any]:
+    out = _document_dict(d, current)
+    if with_owner:
+        out["owner"] = d["created_by"]
+    return out
+
+
+def _document_dict(d: Any, current: Any | None) -> dict[str, Any]:
     return {"id": str(d["id"]), "title": d["title"], "state": d["state"], "current_version": d["current_version"],
             "classification": d["classification"],
             "tags": json.loads(d["tags"]) if isinstance(d["tags"], str) else d["tags"],
@@ -170,6 +209,7 @@ class Repository:
     def __init__(self, settings: DocumentsSettings, db: Database, store: BlobStore):
         self.settings, self.db, self.store = settings, db, store
         self.fault_after_publish = None  # test hook (isolated tests only): callable raising SimulatedCrash
+        self._pdf_slots = asyncio.Semaphore(settings.pdf_check_concurrency)  # bounded CPU/memory on the shared host
         self.counters = {"ingested": 0, "deduplicated": 0, "rejected": 0, "integrity_failures": 0, "purged": 0,
                          "orphans_removed": 0, "tmp_removed": 0, "bytes_ingested": 0}
 
@@ -195,9 +235,17 @@ class Repository:
         return await conn.fetchrow("SELECT * FROM document_versions WHERE document_id = $1 AND version = $2",
                                    d["id"], d["current_version"])
 
-    async def _owned_doc(self, conn, okey: str, doc_id: uuid.UUID, lock: bool = False):
-        row = await conn.fetchrow("SELECT * FROM documents WHERE id = $1 AND owner_key = $2" + (" FOR UPDATE" if lock else ""),
-                                  doc_id, okey)
+    @staticmethod
+    def _scope(subject: str | None) -> str | None:
+        """Owner scope of a principal: users see only their own documents; service identities (None) see all."""
+        return None if subject is None else owner_key(subject)
+
+    async def _owned_doc(self, conn, okey: str | None, doc_id: uuid.UUID, lock: bool = False):
+        if okey is None:  # service identity (M04 processing): any owner, read-only paths
+            row = await conn.fetchrow("SELECT * FROM documents WHERE id = $1" + (" FOR UPDATE" if lock else ""), doc_id)
+        else:
+            row = await conn.fetchrow("SELECT * FROM documents WHERE id = $1 AND owner_key = $2" + (" FOR UPDATE" if lock else ""),
+                                      doc_id, okey)
         if row is None:  # same answer for "missing" and "someone else's": no existence leak
             raise ApiError(404, "not_found")
         return row
@@ -205,7 +253,8 @@ class Repository:
     # ================================================================ ingestion
     async def ingest(self, subject: str, meta: IngestRequest | None, chunks: AsyncIterator[bytes],
                      content_length: int | None, expected_sha: str | None, cid: str,
-                     document_id: uuid.UUID | None = None, original_filename: str | None = None) -> tuple[dict, bool]:
+                     document_id: uuid.UUID | None = None, original_filename: str | None = None,
+                     version_meta: "VersionMeta | None" = None) -> tuple[dict, bool]:
         s, okey = self.settings, owner_key(subject)
         if expected_sha is not None and not SHA_RE.match(expected_sha):
             raise ApiError(422, "invalid_request", "X-Content-SHA256 debe ser hexadecimal de 64 caracteres")
@@ -234,13 +283,15 @@ class Repository:
                 raise ApiError(422, "invalid_pdf", "empty")
             if expected_sha is not None and expected_sha != tmp.sha256:
                 raise ApiError(422, "checksum_mismatch")
-            check = await run_check(tmp.path, s.pdf_check_timeout_s, s.pdf_check_memory_mib, s.pdf_check_cpu_s)
+            async with self._pdf_slots:
+                check = await run_check(tmp.path, s.pdf_check_timeout_s, s.pdf_check_memory_mib, s.pdf_check_cpu_s)
             if not check["ok"]:
                 self.counters["rejected"] += 1
                 await self._audit_rejection(subject, cid, check["reason"], tmp)
                 raise ApiError(422, "invalid_pdf", check["reason"])
-            filename = sanitize_filename(meta.original_filename if meta else (original_filename or ""))
-            result = await self._store_version(subject, okey, meta, tmp, check, filename, cid, document_id)
+            vm = version_meta or VersionMeta()
+            filename = sanitize_filename(meta.original_filename if meta else (vm.original_filename or original_filename or ""))
+            result = await self._store_version(subject, okey, meta, tmp, check, filename, cid, document_id, vm)
             self.counters["ingested"] += 1
             self.counters["bytes_ingested"] += tmp.size
             return result
@@ -255,7 +306,8 @@ class Repository:
         except Exception:
             log.warning("could not audit a rejected upload (%s)", reason)
 
-    async def _store_version(self, subject, okey, meta, tmp: TmpBlob, check, filename, cid, document_id):
+    async def _store_version(self, subject, okey, meta, tmp: TmpBlob, check, filename, cid, document_id, vm=None):
+        vm = vm or VersionMeta()
         s, ts = self.settings, now()
         async with self.db.tx() as conn:
             created_new_file = False
@@ -295,10 +347,14 @@ class Repository:
                                        doc_id, version, ts)
                 await conn.execute(
                     "INSERT INTO document_versions (document_id, version, owner_key, sha256, size_bytes, media_type, "
-                    "original_filename, page_count, pdf_version, encrypted, active_content, integrity, created_at, created_by) "
-                    "VALUES ($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8,$9,$10::jsonb,'ok',$11,$12)",
+                    "original_filename, page_count, pdf_version, encrypted, active_content, integrity, created_at, created_by, "
+                    "parent_version, change_description, validation) "
+                    "VALUES ($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8,$9,$10::jsonb,'ok',$11,$12,$13,$14,$15::jsonb)",
                     doc_id, version, okey, tmp.sha256, tmp.size, filename, check.get("page_count"),
-                    check.get("pdf_version"), bool(check.get("encrypted")), json.dumps(check["active_content"]), ts, subject)
+                    check.get("pdf_version"), bool(check.get("encrypted")), json.dumps(check["active_content"]), ts, subject,
+                    None if version == 1 else version - 1,
+                    (vm.change_description or ("Versión original" if version == 1 else "")).strip(),
+                    json.dumps(vm.validation))
                 action = "document.stored" if version == 1 else "document.version_added"
                 await self._audit(conn, subject, action, cid, doc_id, version,
                                   {"sha256": tmp.sha256, "size_bytes": tmp.size, "content_reused": reused})
@@ -315,8 +371,8 @@ class Repository:
 
     # ================================================================ reads
     async def list_documents(self, subject: str, limit: int, cursor: str | None, state: str | None, tag: str | None) -> dict:
-        okey = owner_key(subject)
-        where, args = ["owner_key = $1"], [okey]
+        okey = self._scope(subject)
+        where, args = (["owner_key = $1"], [okey]) if okey else (["true"], [])
         if state:
             args.append(state)
             where.append(f"state = ${len(args)}")
@@ -339,12 +395,12 @@ class Repository:
 
     async def get_document(self, subject: str, doc_id: uuid.UUID) -> dict:
         async with self.db.acquire() as conn:
-            d = await self._owned_doc(conn, owner_key(subject), doc_id)
-            return document_dict(d, await self._current(conn, d))
+            d = await self._owned_doc(conn, self._scope(subject), doc_id)
+            return document_dict(d, await self._current(conn, d), with_owner=subject is None)
 
     async def versions(self, subject: str, doc_id: uuid.UUID) -> list[dict]:
         async with self.db.acquire() as conn:
-            await self._owned_doc(conn, owner_key(subject), doc_id)
+            await self._owned_doc(conn, self._scope(subject), doc_id)
             rows = await conn.fetch("SELECT * FROM document_versions WHERE document_id = $1 ORDER BY version", doc_id)
         return [version_dict(r) for r in rows]
 
@@ -357,9 +413,9 @@ class Repository:
         return d, row
 
     async def open_content(self, subject: str, doc_id: uuid.UUID, version: int, cid: str) -> tuple[dict, AsyncIterator[bytes]]:
-        okey = owner_key(subject)
         async with self.db.acquire() as conn:
-            d, row = await self._version(conn, okey, doc_id, version)
+            d, row = await self._version(conn, self._scope(subject), doc_id, version)
+        okey = row["owner_key"]
         if d["state"] == "purged":
             raise ApiError(404, "version_not_found")
         if row["integrity"] != "ok" or d["state"] == "quarantined":
@@ -390,9 +446,9 @@ class Repository:
         return version_dict(row), stream()
 
     async def integrity_report(self, subject: str, doc_id: uuid.UUID, version: int | None, cid: str) -> dict:
-        okey = owner_key(subject)
         async with self.db.acquire() as conn:
-            _, row = await self._version(conn, okey, doc_id, version)
+            _, row = await self._version(conn, self._scope(subject), doc_id, version)
+        okey = row["owner_key"]
         sha, computed, status = row["sha256"], None, "ok"
         try:
             computed = await self.store.hash_file(okey, sha)
@@ -411,11 +467,17 @@ class Repository:
 
     async def events(self, subject: str, after: int, limit: int) -> dict:
         async with self.db.acquire() as conn:
-            rows = await conn.fetch("SELECT * FROM outbox WHERE owner_key = $1 AND seq > $2 ORDER BY seq LIMIT $3",
-                                    owner_key(subject), after, limit)
-        items = [{"seq": r["seq"], "type": r["event_type"], "occurred_at": iso(r["occurred_at"]),
-                  "document_id": str(r["document_id"]), "version": r["version"], "correlation_id": r["correlation_id"],
-                  "data": json.loads(r["data"]) if isinstance(r["data"], str) else r["data"]} for r in rows]
+            okey = self._scope(subject)
+            rows = await conn.fetch("SELECT o.*, d.created_by AS owner FROM outbox o JOIN documents d ON d.id = o.document_id "
+                                    "WHERE ($1::text IS NULL OR o.owner_key = $1) AND o.seq > $2 ORDER BY o.seq LIMIT $3",
+                                    okey, after, limit)
+        items = []
+        for r in rows:
+            data = json.loads(r["data"]) if isinstance(r["data"], str) else dict(r["data"])
+            data["owner"] = r["owner"]  # documents.lifecycle-event@1.1.0: owner identity (for permission-aware indexing)
+            items.append({"seq": r["seq"], "type": r["event_type"], "occurred_at": iso(r["occurred_at"]),
+                          "document_id": str(r["document_id"]), "version": r["version"],
+                          "correlation_id": r["correlation_id"], "data": data})
         return {"items": items, "last_seq": items[-1]["seq"] if items else after}
 
     async def stats(self, ingestion_allowed: bool) -> dict:
@@ -516,6 +578,23 @@ class Repository:
         await self._event(conn, EVENT_FOR_ACTION[action], okey, doc_id, cid, None, {"state": target})
         d = await conn.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
         return document_dict(d, await self._current(conn, d))
+
+    async def restore_version(self, subject: str, doc_id: uuid.UUID, version: int, cid: str) -> tuple[dict, bool]:
+        """Recover an older version: its exact bytes become a NEW version (history is never rewritten)."""
+        okey = owner_key(subject)
+        async with self.db.acquire() as conn:
+            d, row = await self._version(conn, okey, doc_id, version)
+        if row["integrity"] != "ok":
+            raise ApiError(409, "document_quarantined")
+
+        async def chunks():
+            for chunk in self.store.iter_file(row["owner_key"], row["sha256"]):
+                yield chunk
+        vm = VersionMeta(original_filename=row["original_filename"],
+                         change_description=f"Restauración de la versión {version}",
+                         validation={"restored_from": version, "sha256": row["sha256"]})
+        return await self.ingest(subject, None, chunks(), row["size_bytes"], row["sha256"], cid,
+                                 document_id=doc_id, version_meta=vm)
 
     # ================================================================ integrity / retention (system)
     async def quarantine_blob(self, okey: str, sha: str, status: str, cid: str) -> None:

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/iam.user/1.0.0",
+  "title": "User",
+  "description": "A user account. Never contains password hashes or session tokens.",
+  "x-cdip-contract": {
+    "name": "iam.user",
+    "version": "1.0.0",
+    "owner": "M14",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "username",
+    "display_name",
+    "role",
+    "active",
+    "created_at",
+    "last_login_at",
+    "locked"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "username": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]{2,31}$"
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "role": {
+      "enum": [
+        "ADMINISTRADOR",
+        "USUARIO"
+      ]
+    },
+    "active": {
+      "type": "boolean"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_login_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "locked": {
+      "type": "boolean"
+    }
+  }
+}

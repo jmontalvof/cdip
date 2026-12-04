@@ -372,3 +372,68 @@ def test_reconciliation_cutoff_never_touches_uploads_newer_than_it(tmp_path):
     started_at = _time.time() - 1
     new.write_bytes(b"y")  # written after the process start
     assert store.stale_tmp_files(started_at) == [old]
+
+
+def test_contracts_v1_1_and_examples():
+    """CR-0007: documents.document@1.1.0, document-version@1.1.0 and lifecycle-event@1.1.0 (v1.0.0 kept unchanged)."""
+    all_schemas = [json.loads(Path(p).read_text()) for p in glob.glob(str(CONTRACTS / "documents/v*/*.schema.json"))]
+    registry = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for s in all_schemas])
+    v11 = {s["x-cdip-contract"]["name"]: s for s in all_schemas if s["x-cdip-contract"]["version"] == "1.1.0"}
+    assert sorted(v11) == ["documents.document", "documents.document-version", "documents.lifecycle-event"]
+    for name, schema in v11.items():
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema, registry=registry)
+        examples = sorted(glob.glob(str(CONTRACTS / f"examples/{name}@1.1.0/*.json")))
+        assert any("valid-" in e for e in examples) and any("invalid-" in e for e in examples)
+        for path in examples:
+            errors = list(validator.iter_errors(json.loads(Path(path).read_text())))
+            assert (not errors) == Path(path).name.startswith("valid"), (path, [e.message for e in errors])
+
+
+# ================================================================ identity (M14) — CR-0007
+import httpx as _httpx
+
+from cdip_documents.iam_client import Introspector
+
+USER = {"active": True, "kind": "user", "subject": "user:3f2b1c4d-1111-4222-8333-944455556666", "user_id": "3f2b1c4d-1111-4222-8333-944455556666",
+        "username": "ana", "display_name": "Ana", "role": "USUARIO", "expires_at": "2099-01-01T00:00:00Z"}
+SERVICE = {"active": True, "kind": "service", "subject": "service:m04", "user_id": None, "username": "service:m04",
+           "display_name": "service:m04", "role": "SERVICIO", "expires_at": None}
+
+
+def fake_m14(mapping: dict | None, down: bool = False):
+    """httpx transport standing in for M14 in UNIT tests only (real M14 is used in integration and E2E)."""
+    def handler(request: _httpx.Request) -> _httpx.Response:
+        if down:
+            raise _httpx.ConnectError("m14 down")
+        token = json.loads(request.content)["token"]
+        return _httpx.Response(200, json=(mapping or {}).get(token, {"active": False}))
+    return Introspector("http://cdip-m14:8000", "s" * 40, cache_ttl_s=0, transport=_httpx.MockTransport(handler))
+
+
+def test_identity_is_required_and_fail_closed(tmp_path):
+    s = settings(tmp_path)
+    with TestClient(create_app(s, introspector=fake_m14({"user-token": USER, "svc-token": SERVICE}))) as c:
+        assert c.get("/api/v1/documents").json()["error"]["code"] == "unauthenticated"
+        assert c.get("/api/v1/documents", headers={"Authorization": "Bearer caducado"}).status_code == 401
+        assert c.post("/api/v1/documents", content=b"%PDF").status_code == 401
+        # authenticated user: passes identity, reaches the (down) database -> honest 503, never 403
+        r = c.post("/api/v1/documents", content=corpus.valid_pdf(1), headers={"Authorization": "Bearer user-token",
+                   "X-CDIP-Metadata": encode_metadata({"title": "x", "original_filename": "x.pdf"})})
+        assert r.status_code == 503 and r.json()["error"]["code"] == "database_unavailable"
+        # service identity: may read (scope = all owners) but never write
+        assert c.get("/api/v1/documents", headers={"Authorization": "Bearer svc-token"}).status_code == 503
+        r = c.post("/api/v1/documents", content=b"%PDF", headers={"Authorization": "Bearer svc-token"})
+        assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+        assert c.get("/api/v1/config").json()["ingestion_allowed"] is True
+    with TestClient(create_app(s, introspector=fake_m14(None, down=True))) as c:
+        for method, path in (("GET", "/api/v1/documents"), ("POST", "/api/v1/documents")):
+            r = c.request(method, path, headers={"Authorization": "Bearer user-token"}, content=b"%PDF")
+            assert r.status_code == 503 and r.json()["error"]["code"] == "identity_unavailable", path
+
+
+def test_iam_url_requires_service_token():
+    with pytest.raises(ConfigError):
+        DocumentsSettings.from_env({"CDIP_M03_IAM_URL": "http://cdip-m14:8000"})
+    with pytest.raises(ConfigError):
+        DocumentsSettings.from_env({"CDIP_M03_IAM_URL": "http://attacker.example:8000"})
