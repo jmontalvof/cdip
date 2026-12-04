@@ -1,0 +1,72 @@
+# M04 Document intelligence — independent Compose file, included by the root docker-compose.yml. CR-0007.
+# No host ports: reached by CDIP modules over cdip-net. Database: cdip_m04 in cdip-pg (internal network only).
+# No depends_on: M04 starts and serves health even if its database, M03, M14 or M00 is down.
+# Extraction runs in a child process limited by RLIMIT_AS (CDIP_M04_WORKER_MEMORY_MIB), one job at a time.
+services:
+  cdip-m04:
+    build:
+      context: ../..
+      dockerfile: modules/m04_document_intelligence/Dockerfile
+    image: cdip-m04:0.1.0
+    container_name: cdip-m04
+    hostname: cdip-m04
+    environment:
+      CDIP_M04_ENVIRONMENT: prod
+      CDIP_M04_BIND_HOST: 0.0.0.0
+      CDIP_M04_ALLOW_NON_LOOPBACK_BIND: "true"
+      CDIP_M04_CORE_URL: http://cdip-core:8000
+      CDIP_M04_PUBLIC_BASE_URL: http://cdip-m04:8000
+      CDIP_M04_SELF_REGISTER: "true"
+      CDIP_M04_REGISTRATION_INTERVAL_S: "15"
+      CDIP_M04_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+      CDIP_M04_DB_HOST: cdip-pg
+      CDIP_M04_DB_PASSWORD_FILE: /run/secrets/cdip_m04_db_password
+      CDIP_M04_IAM_URL: http://cdip-m14:8000
+      CDIP_M04_REPOSITORY_URL: http://cdip-m03:8000
+      CDIP_M04_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m04
+      CDIP_M04_JOB_CONCURRENCY: "1"
+      CDIP_M04_WORKER_MEMORY_MIB: "1536"
+    secrets:
+      - cdip_registration_token
+      - cdip_m04_db_password
+      - cdip_service_token_m04
+    networks:
+      - cdip-net
+      - cdip-data-internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /var/lib/cdip-m04/work:size=384m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 2G
+          pids: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-net:
+    name: cdip-net
+    driver: bridge
+  cdip-data-internal:
+    name: cdip-data-internal
+    driver: bridge
+    internal: true
+
+secrets:
+  cdip_registration_token:
+    file: ../../secrets/cdip_registration_token
+  cdip_m04_db_password:
+    file: ../../secrets/cdip_m04_db_password
+  cdip_service_token_m04:
+    file: ../../secrets/cdip_service_token_m04

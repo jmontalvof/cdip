@@ -1,0 +1,90 @@
+# CDIP — Punto de control de implementación
+
+Documento de recuperación ante interrupciones. Se actualiza **después de cada fase validada** (directiva final, CR-0007).
+Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change-control/CR-0007-CONSOLIDATION-8-MODULES.md`.
+
+**Última actualización:** 2026-12-04 — fase D (M04) cerrada; siguiente: fase E (M05).
+
+## 1. Cómo retomar
+
+1. `git status`, `git log --oneline -5`, `git diff --stat`: comparar con la tabla de fases (§3).
+2. `docker ps --format '{{.Names}} {{.Status}}' | grep cdip`: contenedores CDIP esperados en §2.
+3. Ejecutar las pruebas del módulo en curso (`.venv/bin/python -m pytest modules/<módulo>/tests -q`).
+4. Continuar por la primera tarea sin marcar de la fase en curso (§5). No repetir fases cerradas.
+
+## 2. Estado de los módulos (arquitectura definitiva de 8 módulos, ADR-020)
+
+| Módulo | Nombre | Estado | Contenedor(es) | Commit |
+|---|---|---|---|---|
+| M00 | Núcleo | Cerrado (congelado; baseline firmado CR-0007) | `cdip-core` | `21b12c3` |
+| M01 | Panel administrativo | Cerrado (v1); reescritura con métricas reales pendiente (fase H) | `cdip-m01` | `21b12c3` |
+| M02 | Asistente cognitivo | Cerrado (v1); portal completo + editor PDF pendiente (fase G) | `cdip-m02` | `21b12c3` |
+| M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
+| M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | fase D |
+| M05 | Motor vectorial | Planificado (fase E) | — | — |
+| M07 | Motor RAG | Planificado (fase F), incluye `cdip-ollama` | — | — |
+| M14 | Seguridad e identidad | Implementado (fase C) | `cdip-m14` | `60fe7c2` |
+| infra | PostgreSQL + pgvector | Desplegado (ADR-021) | `cdip-pg` | `60fe7c2` |
+
+Módulos retirados (no reintroducir): M06→M05, M08/M09 eliminados, M10→M07+M14, M11→M07, M12→M01, M13→pruebas M07,
+M15/M16→M02.
+
+## 3. Fases de la directiva final
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| A | Cierre M03 | Hecho `86d2d7a` |
+| B | Consolidación 8 módulos | Hecho `21b12c3` |
+| C | M14 + desbloqueo de escrituras M03 | Hecho `60fe7c2` |
+| D | M04 extracción, OCR, fragmentación | Hecho |
+| E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Pendiente |
+| F | M07 RAG con Ollama, citas, guardrails, streaming | Pendiente |
+| G | M02 portal, visor y editor PDF con fidelidad | Pendiente |
+| H | M01 métricas reales | Pendiente |
+| I | Integración y despliegue | Pendiente |
+| J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Pendiente |
+
+## 4. Decisiones arquitectónicas vigentes
+
+- **ADR-020** catálogo de 8 módulos; proveedores: `guardrails`/`llm` → M07, `iam` → M14.
+- **ADR-021** `cdip-pg` (pgvector 0.8 / PG16) en red interna `cdip-data-internal`; una BD, esquema y rol por módulo
+  (`cdip_m04`, `cdip_m05`, `cdip_m07`, `cdip_m14`). M03 conserva `cdip-m03-db`.
+- **ADR-022** identidad por introspección en M14 (`POST /api/v1/auth/introspect`), tokens opacos (sha256), scrypt,
+  token de servicio por módulo (`secrets/cdip_service_token_mXX`), caché 15 s, fail-closed (401 / 503
+  `identity_unavailable`). Los servicios leen entre propietarios pero nunca escriben.
+- **Pipeline por eventos (pull):** M04 consume `GET /api/v1/events` de M03 (`documents.lifecycle-event@1.1.0`);
+  publica outbox `docintel.event@1.0.0`; M05 consumirá eventos de M04 y de M03 (borrado/restauración/purga).
+- **Ollama:** propiedad de M07 (`cdip-ollama`, red interna sin salida). Modelos ya descargados en el volumen
+  `cdip-ollama-models`: `bge-m3`, `qwen2.5:1.5b`, `qwen2.5:7b`. M05 obtiene embeddings a través de la API de M07.
+- **Patrón de módulo:** autorregistro en M00, `/health/ready`, keep-alive cliente 2 s / servidor 75 s, imagen no root
+  uid 10001, `read_only`, `cap_drop ALL`, límites CPU/memoria/PIDs, sin `depends_on`, sin puertos al host.
+- **Control de cambios:** una única CR-0007; `scripts/m00_baseline.py update --cr CR-0007`,
+  `scripts/contracts_lock.py update`, `scripts/validate.sh reports/local/snapshots/pre-m03-isolated`.
+
+## 5. Fase D (M04) — cerrada
+
+- [x] Backend `cdip_docintel` (config, db, migración 0001, worker de extracción, cliente M03, servicio, API, entrada)
+- [x] `module.yaml`, 4 contratos `docintel.{job,chunk,event,stats}@1.0.0` con ejemplos válidos e inválidos
+- [x] `requirements*.txt`, Dockerfile con Tesseract spa+eng, `compose.yaml`
+- [x] Pruebas unitarias (24 pasan, 1 omitida en host: OCR solo en la imagen)
+- [x] `contracts_lock.py update` (4 contratos bloqueados), include en `docker-compose.yml` raíz
+- [x] `docs/modules/M04_DOCUMENT_INTELLIGENCE.md`
+- [x] `tests_integration` con PostgreSQL real y OCR dentro de la imagen: `scripts/cdip_db_integration.sh m04_document_intelligence /module/tests`
+  → 34/34 (9 integración + 25 unitarias, **0 omitidas**). La prueba OCR se omite solo en el host porque Tesseract existe
+  únicamente en la imagen de M04; dentro de la imagen se ejecuta y pasa (resuelto). El runner instala `requirements-dev.txt`.
+- [x] Catálogo M04 `implemented`, pruebas de plataforma, baseline re-firmado (+0 −0 ~4)
+- [x] Despliegue `cdip-m04` (running en M00) y E2E real `scripts/m04_e2e.sh` 8/8; persistencia tras reinicio
+- [x] Regresión: `validate.sh` 428 PASS 6/6; E2E M02 15/15, M03 5/5, M01 17/17 (flake temporal 1/3, fase H); evidencias en CR-0007
+
+## 6. Requisitos pendientes por fase (resumen de la directiva)
+
+- **E / M05:** pgvector, embeddings bge-m3 vía M07, búsqueda semántica/textual/híbrida, filtros documento/usuario/
+  versión, reindexación automática, borrado de índices obsoletos, deduplicación, permisos siempre aplicados.
+- **F / M07:** RAG en español con citas verificables (documento, versión, página), streaming, modelo configurable,
+  respuesta explícita ante evidencia insuficiente, guardrails anti-inyección y anti-fuga (documentos = datos).
+- **G / M02:** portal tipo chat con menú lateral (Nueva conversación, Historial, Mis documentos, Cargar PDF, Visor,
+  Editor, Versiones, Comparar, Informes, Configuración), multicarga, citas que abren la página, temas claro/oscuro;
+  editor PDF real con fidelidad §11 (edición selectiva sobre copia, validación en 11 pasos, avisos de firma/formularios),
+  evaluación de licencias PDF.js/PyMuPDF/pikepdf/QPDF; versionado §12.
+- **H / M01:** menú de administración y métricas reales, autorrefresco 1–10 s, histéresis CR-0005.
+- **I/J:** despliegue integrado, pruebas §15 (incl. E2E en navegador real), entregables §17, informe §19.

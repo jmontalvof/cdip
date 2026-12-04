@@ -37,7 +37,10 @@ for _ in $(seq 1 90); do
 done
 IMG="cdip-${NUM}:0.1.0"
 docker build -q -t "$IMG" -f "modules/$MOD/Dockerfile" . >/dev/null
-printf 'FROM %s\nUSER root\nRUN pip install pytest==8.4.2 jsonschema==4.26.0\nUSER 10001:10001\nWORKDIR /work\n' "$IMG" \
+# test-only packages: the module's requirements-dev.txt (without -r lines/comments), else pytest + jsonschema
+DEV="pytest==8.4.2 jsonschema==4.26.0"
+[[ -f "modules/$MOD/requirements-dev.txt" ]] && DEV=$(sed -e 's/#.*//' -e '/^\s*-r/d' "modules/$MOD/requirements-dev.txt" | xargs)
+printf 'FROM %s\nUSER root\nRUN pip install %s\nUSER 10001:10001\nWORKDIR /work\n' "$IMG" "$DEV" \
   | docker build -q -t "cdip-it-runner-${NUM}:0.1.0" - >/dev/null
 PKGPATH=$(docker run --rm --entrypoint sh "$IMG" -c 'echo $PYTHONPATH')
 docker run --rm --name "cdip-it-runner-$NUM" --network "cdip-it-net-$NUM" --memory 2g --cpus 2 --cap-drop ALL \

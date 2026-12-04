@@ -1,0 +1,16 @@
+# M04 Document intelligence runtime dependencies (pinned). Licenses: MIT / BSD / Apache-2.0 (pypdfium2: Apache-2.0/BSD).
+fastapi==0.165.0
+opentelemetry-api==1.45.3  # FastAPI 0.165 pulls it unpinned; 1.46.0 breaks fastapi.telemetry (every request fails)
+starlette==1.10.0
+uvicorn==0.55.0
+httpx==0.29.0
+pydantic==2.14.4
+PyYAML==6.0.4
+asyncpg==0.32.0
+pypdf==7.2.0
+pdfplumber==0.11.11
+pdfminer.six==20260107
+pypdfium2==5.15.2
+pillow==13.0.0
+charset-normalizer==3.5.3
+cryptography==51.0.1

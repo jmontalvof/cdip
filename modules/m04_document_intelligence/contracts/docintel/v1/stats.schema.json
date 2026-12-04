@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/docintel.stats/1.0.0",
+  "title": "Document Intelligence Statistics",
+  "description": "Aggregated processing metrics for the administrative portal. No document content.",
+  "x-cdip-contract": {
+    "name": "docintel.stats",
+    "version": "1.0.0",
+    "owner": "M04",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generated_at",
+    "jobs",
+    "documents_processed",
+    "pages",
+    "ocr_pages",
+    "tables",
+    "images",
+    "chunks",
+    "avg_processing_s",
+    "events_offset"
+  ],
+  "properties": {
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "jobs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "queued",
+        "processing",
+        "done",
+        "error",
+        "cancelled"
+      ],
+      "properties": {
+        "queued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "processing": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "documents_processed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pages": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ocr_pages": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tables": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "images": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "chunks": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "events_offset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "avg_processing_s": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}

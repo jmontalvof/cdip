@@ -1,0 +1,11 @@
+{
+  "seq": 3,
+  "type": "docintel.chunks-ready",
+  "occurred_at": "2026-12-04T10:00:00Z",
+  "document_id": "0b8f2c1e-4a6d-4e2b-9c3f-1d2e3f4a5b6c",
+  "version": 1,
+  "owner": "user:5e1f0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+  "data": {
+    "text": "contenido filtrado"
+  }
+}

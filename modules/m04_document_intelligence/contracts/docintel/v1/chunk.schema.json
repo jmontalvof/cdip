@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/docintel.chunk/1.0.0",
+  "title": "Text Chunk",
+  "description": "Page-bounded fragment of the text of one document version: a chunk never spans two pages, so every reference points to exactly one page and region.",
+  "x-cdip-contract": {
+    "name": "docintel.chunk",
+    "version": "1.0.0",
+    "owner": "M04",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "document_id",
+    "version",
+    "owner",
+    "page",
+    "ordinal",
+    "text",
+    "bbox",
+    "section",
+    "source"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "document_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "owner": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Owner identity in M14 (user:<uuid>), as published by M03"
+    },
+    "page": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ordinal": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    },
+    "bbox": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      },
+      "description": "[x0, top, x1, bottom] in PDF points, origin at the top-left corner of the page"
+    },
+    "section": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "source": {
+      "enum": [
+        "text",
+        "ocr"
+      ]
+    }
+  }
+}

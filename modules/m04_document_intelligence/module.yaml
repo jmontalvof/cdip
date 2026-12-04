@@ -1,0 +1,43 @@
+# M04 — Document intelligence (contract: core.module-manifest@1.0.0). CR-0007.
+manifest_version: 1
+id: M04
+slug: document-intelligence
+name: Document Intelligence
+version: 0.1.0
+description: >-
+  Asynchronous, page-level processing of PDF versions stored in M03: text lines with coordinates, scanned-page
+  detection and OCR (Tesseract spa+eng), tables, image boxes, metadata (Info, XMP, fonts), outline and page-bounded
+  chunks associated to document, version and page. Originals are never modified. Publishes docintel.* events for M05.
+criticality: high
+package: cdip_docintel
+runtime:
+  service: cdip-m04
+  base_url: http://cdip-m04:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  owns_schemas: [cdip_m04]
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: docintel.job, version: 1.0.0, path: contracts/docintel/v1/job.schema.json}
+    - {name: docintel.chunk, version: 1.0.0, path: contracts/docintel/v1/chunk.schema.json}
+    - {name: docintel.event, version: 1.0.0, path: contracts/docintel/v1/event.schema.json}
+    - {name: docintel.stats, version: 1.0.0, path: contracts/docintel/v1/stats.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+    - documents.lifecycle-event@^1.1
+    - iam.introspection@^1.0
+capabilities:
+  - docintel.extraction
+  - docintel.ocr
+  - docintel.chunking
+events:
+  publishes:
+    - docintel.event@1.0.0
+  subscribes:
+    - documents.lifecycle-event@^1.1

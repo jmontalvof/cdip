@@ -14,7 +14,7 @@ español (es-ES, ADR-018) resuelto por ID; por ejemplo, M00 «Núcleo» o M07 «
 | M01 | Dashboard | Panel administrativo | `dashboard` | `dashboard.*` | **implemented** | Portal administrativo, métricas reales, monitorización, logs y auditoría (absorbe M12) |
 | M02 | Cognitive Assistant | Asistente cognitivo | `cognitive-assistant` | `assistant.*` | **implemented** | Portal del usuario: chat, documentos, visor y editor PDF, versiones, comparación e informes (absorbe M15 y M16) |
 | M03 | Document Repository | Repositorio documental | `document-repository` | `documents.*` | **implemented** | Originales inmutables, versionado, integridad SHA-256 y ciclo de vida |
-| M04 | Document Intelligence | Inteligencia documental | `document-intelligence` | `docintel.*` | planned | Extracción por página, OCR, tablas, imágenes, estructura y fragmentación |
+| M04 | Document Intelligence | Inteligencia documental | `document-intelligence` | `docintel.*` | implemented | Extracción por página, OCR, tablas, imágenes, estructura y fragmentación |
 | M05 | Vector Engine | Motor vectorial | `vector-engine` | `vectors.*` | planned | Embeddings locales (bge-m3), pgvector y búsqueda semántica, textual e híbrida (absorbe M06) |
 | M07 | Cognitive RAG | Motor RAG | `cognitive-rag` | `rag.*` | planned | RAG con Ollama local, citas verificables, salvaguardas y acceso a modelos (absorbe M10, M11 y M13) |
 | M14 | Security & IAM | Seguridad e identidad | `security-iam` | `iam.*` | **implemented** (CR-0007) | Autenticación, roles ADMINISTRADOR y USUARIO, sesiones, autorización y auditoría |

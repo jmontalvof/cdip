@@ -16,7 +16,8 @@ CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOU
 | M02 — Asistente cognitivo (portal del usuario final) | **Implementado y cerrado** (CR-0004, 2026-12-04; alcance estructural, sin funciones operativas hasta M03–M16). `127.0.0.1:17002` — ver [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
 | M03 — Repositorio documental | **Implementado y cerrado** (CR-0006, 2026-12-04). Sin puertos en el host; PostgreSQL propio; **escrituras bloqueadas hasta M14** — ver [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
 | M14 — Seguridad e identidad | **Implementado** (CR-0007): autenticación, roles ADMINISTRADOR/USUARIO, sesiones y auditoría — ver [docs/modules/M14_SECURITY_IAM.md](docs/modules/M14_SECURITY_IAM.md) |
-| M04, M05 y M07 | En implementación (CR-0007): inteligencia documental, motor vectorial y motor RAG. |
+| M04 | Implementado (CR-0007, fase D): inteligencia documental (extracción, OCR, tablas, fragmentación). |
+| M05 y M07 | En implementación (CR-0007): motor vectorial y motor RAG. |
 
 Arquitectura definitiva de **ocho módulos** (CR-0007, ADR-020): ver [MODULE_CATALOG.md](MODULE_CATALOG.md).
 

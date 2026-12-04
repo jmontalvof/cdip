@@ -118,3 +118,25 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
   - aislamiento de M03: PASS;
   - `validate.sh`: 404 pasan y 6/6 PASS;
   - baseline re-firmado (+0 −0 ~5).
+
+### Fase D — M04 Inteligencia documental (2026-12-04)
+
+- **M04** (`cdip_docintel`): consumo de eventos de M03, cola de trabajos con progreso real por página, reintentos
+  controlados, extracción en proceso hijo limitado (texto con coordenadas, tablas, imágenes, metadatos, XMP, fuentes,
+  formularios, estructura), OCR Tesseract `spa+eng`, fragmentación por página y outbox `docintel.event@1.0.0`.
+  Contratos `docintel.{job,chunk,event,stats}@1.0.0` bloqueados.
+- **Pruebas:**
+  - unitarias en el host: 24 pasan y 1 omitida (OCR: Tesseract solo existe en la imagen);
+  - integración en la imagen con PostgreSQL y Tesseract reales
+    (`scripts/cdip_db_integration.sh m04_document_intelligence /module/tests`): **34/34, 0 omitidas** (la prueba OCR
+    omitida en el host se ejecuta y pasa aquí);
+  - E2E operativa (`scripts/m04_e2e.sh`): 8/8 con identidades reales de M14 y subidas reales a M03. OCR con confianza
+    96,3 % y texto exacto; nueva versión procesada de forma independiente; aislamiento entre usuarios; original
+    inalterado (SHA-256); datos persistentes tras reiniciar `cdip-m04`.
+- **Ajustes de plataforma:** catálogo M04 `implemented` (imagen de M00 reconstruida); pruebas de fase de M00 y de
+  plataforma; `cdip_db_integration.sh` instala `requirements-dev.txt` del módulo. Baseline re-firmado (+0 −0 ~4).
+- **Regresión:**
+  - `validate.sh`: 428 pasan y 6/6 PASS; recursos ajenos sin cambios (86 contenedores, 40 redes, 70 volúmenes);
+  - E2E: M02 15/15 y M03 5/5. M01 17/17 en 2 de 3 ejecuciones; en la primera falló
+    `test_auto_refresh_interval_is_configurable_1_to_10s` (ventana temporal fija, sensible a carga). Se registra como
+    inestabilidad conocida y se corrige en la reescritura de M01 (fase H).

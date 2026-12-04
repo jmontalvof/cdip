@@ -16,7 +16,7 @@ modules:
   - {id: M01, slug: dashboard, name: Dashboard, status: implemented, reserved_namespace: dashboard}
   - {id: M02, slug: cognitive-assistant, name: Cognitive Assistant, status: implemented, reserved_namespace: assistant}
   - {id: M03, slug: document-repository, name: Document Repository, status: implemented, reserved_namespace: documents}
-  - {id: M04, slug: document-intelligence, name: Document Intelligence, status: planned, reserved_namespace: docintel}
+  - {id: M04, slug: document-intelligence, name: Document Intelligence, status: implemented, reserved_namespace: docintel}
   - {id: M05, slug: vector-engine, name: Vector Engine, status: planned, reserved_namespace: vectors}
   - {id: M07, slug: cognitive-rag, name: Cognitive RAG, status: planned, reserved_namespace: rag}
   - {id: M14, slug: security-iam, name: Security & IAM, status: implemented, reserved_namespace: iam}

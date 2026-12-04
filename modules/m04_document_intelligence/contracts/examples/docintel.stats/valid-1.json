@@ -1,0 +1,18 @@
+{
+  "generated_at": "2026-12-04T10:00:00Z",
+  "jobs": {
+    "queued": 0,
+    "processing": 1,
+    "done": 4,
+    "error": 1,
+    "cancelled": 0
+  },
+  "documents_processed": 4,
+  "pages": 27,
+  "ocr_pages": 2,
+  "tables": 3,
+  "images": 5,
+  "chunks": 61,
+  "avg_processing_s": 1.8,
+  "events_offset": 17
+}
