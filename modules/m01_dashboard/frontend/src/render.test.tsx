@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { ModuleGraph } from "./components/ModuleGraph";
 import { IndicatorCards, Sidebar, TopBar, AssistantDrawer } from "./components/Panels";
-import type { Indicator, ModuleView } from "./types";
+import type { Indicator, ModuleView, Overview } from "./types";
 
 const modules: ModuleView[] = Array.from({ length: 17 }, (_, i) => ({
   id: `M${String(i).padStart(2, "0")}`, name: `Módulo ${i}`, slug: `m${i}`,
@@ -34,13 +34,30 @@ describe("IndicatorCards", () => {
   const html = renderToString(<IndicatorCards indicators={indicators} />);
   it("never shows a number for an indicator without a real source", () => {
     const card = html.split('data-testid="indicator-documents_stored"')[1].split("</article>")[0];
-    expect(card).toContain("NOT_IMPLEMENTED");
+    expect(card).toContain('data-status="NOT_IMPLEMENTED"');
+    expect(card).toContain(">No implementado<");
     expect(card).not.toMatch(/indicator-value-/);
     expect(card).not.toMatch(/>\s*\d+\s*</);
   });
   it("shows real values when available", () => {
     expect(html).toContain('data-testid="indicator-value-contracts_registered"');
     expect(html).toContain(">25<");
+  });
+});
+
+describe("assistant access (CR-0003 part B)", () => {
+  it("links to the end-user portal only when M02 is operational", () => {
+    const ok = renderToString(<AssistantDrawer open onClose={() => {}} safetyMode="fail_closed" assistantStatus="HEALTHY" portalUrl="http://localhost:17002" />);
+    expect(ok).toContain('data-testid="assistant-portal-link"');
+    expect(ok).toContain('href="http://localhost:17002"');
+    expect(ok).toContain('rel="noopener noreferrer"');
+    expect(ok).toContain("túnel SSH del puerto 17002");
+    expect(ok).not.toMatch(/<iframe|<input|<textarea|<form/);
+    const down = renderToString(<AssistantDrawer open onClose={() => {}} safetyMode="fail_closed" assistantStatus="ERROR" portalUrl="http://localhost:17002" />);
+    expect(down).not.toContain("assistant-portal-link");
+    expect(down).toContain("no está operativo");
+    const planned = renderToString(<AssistantDrawer open onClose={() => {}} safetyMode="fail_closed" assistantStatus="NOT_IMPLEMENTED" portalUrl="http://localhost:17002" />);
+    expect(planned).not.toContain("assistant-portal-link");
   });
 });
 
@@ -52,15 +69,23 @@ describe("shell", () => {
     expect(html).toContain(">CDIP<");
     expect(html.match(/<option /g)).toHaveLength(10);
     for (const t of ["light", "dark", "tech"]) expect(html).toContain(`data-testid="theme-${t}"`);
-    expect(html).toContain("M02 · NOT_IMPLEMENTED");
+  });
+  it("shows the real M02 status on the assistant access, in Spanish", () => {
+    const overview = { core: { reachable: true, status: "ok", latency_ms: 3, error: null }, modules } as unknown as Overview;
+    const html = renderToString(<TopBar overview={overview} theme="tech" onTheme={() => {}} refresh={5} onRefresh={() => {}}
+      paused={false} onPause={() => {}} lastUpdate={null} error={null} onToggleSidebar={() => {}} onAssistant={() => {}} />);
+    const button = html.split('data-testid="assistant-open"')[1].split("</button>")[0];
+    expect(button).toContain('data-status="NOT_IMPLEMENTED"');
+    expect(button).toContain("No implementado");
   });
   it("lists the 17 catalog modules in the sidebar", () => {
     const html = renderToString(<Sidebar modules={modules} open current="dashboard" onNavigate={() => {}} />);
     expect(html.match(/data-testid="nav-M\d\d"/g)).toHaveLength(17);
   });
   it("assistant placeholder offers no document input", () => {
-    const html = renderToString(<AssistantDrawer open onClose={() => {}} safetyMode="fail_closed" />);
+    const html = renderToString(<AssistantDrawer open onClose={() => {}} safetyMode="fail_closed" assistantStatus="NOT_IMPLEMENTED" />);
     expect(html).not.toMatch(/<input|<textarea|<form/);
-    expect(html).toContain("FAIL_CLOSED");
+    expect(html).toContain("Bloqueo preventivo");
+    expect(html).toContain('data-status="NOT_IMPLEMENTED"');
   });
 });

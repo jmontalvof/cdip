@@ -1,0 +1,7 @@
+# M02 Cognitive Assistant backend runtime dependencies (pinned). Licenses: MIT / BSD-3-Clause.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.55.0
+httpx==0.29.0
+pydantic==2.14.4
+PyYAML==6.0.4

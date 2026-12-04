@@ -7,6 +7,8 @@ COPY modules/m01_dashboard/frontend/package.json modules/m01_dashboard/frontend/
 RUN npm ci
 COPY modules/m01_dashboard/frontend/index.html modules/m01_dashboard/frontend/tsconfig.json modules/m01_dashboard/frontend/vite.config.ts ./
 COPY modules/m01_dashboard/frontend/src ./src
+# Centralised es-ES dictionary (ADR-018), shared with the backend; imported as ../../../i18n/es-ES.json from src/i18n.
+COPY modules/m01_dashboard/i18n /i18n
 RUN npm run typecheck && npm run test && npm run build
 
 # Stage 2: minimal, hardened Python runtime (no Node.js in the final image).
@@ -21,6 +23,7 @@ COPY modules/m01_dashboard/module.yaml modules/m01_dashboard/module.yaml
 COPY modules/m01_dashboard/config modules/m01_dashboard/config
 COPY modules/m01_dashboard/contracts modules/m01_dashboard/contracts
 COPY modules/m01_dashboard/backend modules/m01_dashboard/backend
+COPY modules/m01_dashboard/i18n modules/m01_dashboard/i18n
 COPY --from=frontend /build/dist modules/m01_dashboard/frontend/dist
 USER 10001:10001
 EXPOSE 8000

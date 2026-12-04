@@ -1,5 +1,6 @@
 import type { DashboardEvent, Indicator, ModuleView, Overview } from "../types";
-import { REFRESH_MAX, REFRESH_MIN, STATUS_META, THEMES, formatTime, type ThemeId } from "../logic";
+import { REFRESH_MAX, REFRESH_MIN, STATUS_META, THEMES, type ThemeId } from "../logic";
+import { formatNumber, formatTime, indicatorValue, label, moduleName, t } from "../i18n";
 
 // ---------------------------------------------------------------- brand / top bar
 export function Logo() {
@@ -32,9 +33,10 @@ interface TopBarProps {
 export function TopBar(p: TopBarProps) {
   const core = p.overview?.core;
   const link = p.error ? "error" : core?.reachable ? "ok" : core ? "error" : "pending";
+  const assistant = p.overview?.modules.find((m) => m.id === "M02");
   return (
     <header className="topbar">
-      <button type="button" className="icon-btn" data-testid="toggle-sidebar" aria-label="Mostrar u ocultar menú" onClick={p.onToggleSidebar}>☰</button>
+      <button type="button" className="icon-btn" data-testid="toggle-sidebar" aria-label={t("topbar.toggleSidebar")} onClick={p.onToggleSidebar}>☰</button>
       <div className="brand">
         <Logo />
         <div>
@@ -45,27 +47,32 @@ export function TopBar(p: TopBarProps) {
       <div className="topbar-spacer" />
       <div className={`link-chip link-${link}`} data-testid="core-link" title={core?.error ?? p.error ?? ""}>
         <span className="dot" />
-        {link === "ok" ? `M00 conectado · ${core?.latency_ms ?? "—"} ms` : link === "pending" ? "Conectando…" : "M00 no disponible"}
+        {link === "ok" ? t("topbar.coreConnected", { ms: core?.latency_ms !== null && core?.latency_ms !== undefined ? formatNumber(core.latency_ms) : "—" })
+          : link === "pending" ? t("topbar.connecting") : t("topbar.coreUnavailable")}
       </div>
       <label className="refresh-control">
-        <span>Actualización</span>
+        <span>{t("topbar.refresh")}</span>
         <select data-testid="refresh-select" value={p.refresh} onChange={(e) => p.onRefresh(Number(e.target.value))}>
           {Array.from({ length: REFRESH_MAX - REFRESH_MIN + 1 }, (_, i) => i + REFRESH_MIN).map((s) => (
-            <option key={s} value={s}>{s} s</option>
+            <option key={s} value={s}>{t("topbar.refreshSeconds", { s })}</option>
           ))}
         </select>
         <button type="button" className="icon-btn" data-testid="pause" aria-pressed={p.paused} onClick={p.onPause}
-                title={p.paused ? "Reanudar actualización" : "Pausar actualización"}>{p.paused ? "▶" : "⏸"}</button>
+                title={p.paused ? t("topbar.resume") : t("topbar.pause")} aria-label={p.paused ? t("topbar.resume") : t("topbar.pause")}>{p.paused ? "▶" : "⏸"}</button>
       </label>
-      <div className="last-update" data-testid="last-update">Actualizado {formatTime(p.lastUpdate)}</div>
-      <div className="theme-switch" role="radiogroup" aria-label="Tema visual">
-        {THEMES.map((t) => (
-          <button key={t.id} type="button" role="radio" aria-checked={p.theme === t.id} data-testid={`theme-${t.id}`}
-                  className={p.theme === t.id ? "active" : ""} onClick={() => p.onTheme(t.id)}>{t.label}</button>
+      <div className="last-update" data-testid="last-update">{t("topbar.updated", { time: formatTime(p.lastUpdate) })}</div>
+      <div className="theme-switch" role="radiogroup" aria-label={t("theme.group")}>
+        {THEMES.map((th) => (
+          <button key={th.id} type="button" role="radio" aria-checked={p.theme === th.id} data-testid={`theme-${th.id}`}
+                  className={p.theme === th.id ? "active" : ""} onClick={() => p.onTheme(th.id)}>{th.label}</button>
         ))}
       </div>
       <button type="button" className="assistant-btn" data-testid="assistant-open" onClick={p.onAssistant}>
-        <span>Cognitive Assistant</span><span className="badge st-not_implemented">M02 · NOT_IMPLEMENTED</span>
+        <span>{t("topbar.assistant")}</span>
+        {assistant && (
+          <span className={`badge st-${assistant.visual_status.toLowerCase()}`} data-status={assistant.visual_status}
+                title={assistant.visual_status}>{STATUS_META[assistant.visual_status].label}</span>
+        )}
       </button>
     </header>
   );
@@ -76,18 +83,19 @@ export function Sidebar({ modules, open, current, onNavigate }: {
   modules: ModuleView[]; open: boolean; current: string; onNavigate: (hash: string) => void;
 }) {
   return (
-    <nav className={`sidebar ${open ? "open" : "collapsed"}`} data-testid="sidebar" data-open={open ? "true" : "false"} aria-label="Módulos">
+    <nav className={`sidebar ${open ? "open" : "collapsed"}`} data-testid="sidebar" data-open={open ? "true" : "false"} aria-label={t("nav.aria")}>
       <a href="#/" className={`nav-item ${current === "dashboard" ? "active" : ""}`} data-testid="nav-dashboard"
          onClick={(e) => { e.preventDefault(); onNavigate("#/"); }}>
-        <span className="nav-icon">◎</span><span className="nav-label">Panel principal</span>
+        <span className="nav-icon">◎</span><span className="nav-label">{t("nav.dashboard")}</span>
       </a>
-      <div className="nav-section">Catálogo de módulos</div>
+      <div className="nav-section">{t("nav.catalog")}</div>
       {modules.map((m) => (
-        <a key={m.id} href={`#/module/${m.id}`} data-testid={`nav-${m.id}`} title={`${m.id} · ${m.name} — ${STATUS_META[m.visual_status].label}`}
+        <a key={m.id} href={`#/module/${m.id}`} data-testid={`nav-${m.id}`}
+           title={`${m.id} · ${moduleName(m.id, m.name)} — ${STATUS_META[m.visual_status].label}`}
            className={`nav-item ${current === m.id ? "active" : ""}`}
            onClick={(e) => { e.preventDefault(); onNavigate(`#/module/${m.id}`); }}>
           <span className="dot" style={{ background: `var(${STATUS_META[m.visual_status].cssVar})` }} />
-          <span className="nav-id">{m.id}</span><span className="nav-label">{m.name}</span>
+          <span className="nav-id">{m.id}</span><span className="nav-label">{moduleName(m.id, m.name)}</span>
         </a>
       ))}
     </nav>
@@ -95,27 +103,27 @@ export function Sidebar({ modules, open, current, onNavigate }: {
 }
 
 // ---------------------------------------------------------------- indicators
-const CATEGORY_LABEL: Record<string, string> = {
-  documental: "Documental", vectorial: "Vectorial", cognitivo: "Cognitivo", seguridad: "Seguridad", servicios: "Servicios", recursos: "Recursos",
-};
-
 export function IndicatorCards({ indicators }: { indicators: Indicator[] }) {
   return (
-    <section className="indicators" data-testid="indicators" aria-label="Indicadores">
+    <section className="indicators" data-testid="indicators" aria-label={t("indicators.aria")}>
       {indicators.map((i) => (
         <article key={i.key} className={`indicator cat-${i.category} ind-${i.status.toLowerCase()}`} data-testid={`indicator-${i.key}`}
-                 data-status={i.status} title={`Fuente: ${i.source}`}>
+                 data-status={i.status} title={t("indicators.source", { source: i.source })}>
           <div className="indicator-top">
-            <span className="indicator-cat">{CATEGORY_LABEL[i.category] ?? i.category}</span>
-            <span className="indicator-provider">{i.provider_module}</span>
+            <span className="indicator-cat">{label("indicator_category", i.category)}</span>
+            <span className="indicator-provider" title={moduleName(i.provider_module)}>{i.provider_module}</span>
           </div>
           <div className="indicator-label">{i.label}</div>
           {i.status === "AVAILABLE" && i.value !== null ? (
-            <div className="indicator-value" data-testid={`indicator-value-${i.key}`}>
-              {String(i.value)}{i.unit ? <small> {i.unit}</small> : null}
+            <div className={`indicator-value ${typeof i.value === "string" ? "text" : ""}`} data-testid={`indicator-value-${i.key}`} data-value={String(i.value)} title={String(i.value)}>
+              {indicatorValue(i.value)}{i.unit ? <small> {i.unit}</small> : null}
             </div>
           ) : (
-            <div className="indicator-value none"><span className={`badge ${i.status === "NOT_IMPLEMENTED" ? "st-not_implemented" : "st-degraded"}`}>{i.status}</span></div>
+            <div className="indicator-value none">
+              <span className={`badge ${i.status === "NOT_IMPLEMENTED" ? "st-not_implemented" : "st-degraded"}`} title={i.status}>
+                {label("indicator_status", i.status)}
+              </span>
+            </div>
           )}
           <div className="indicator-detail">{i.detail ?? ""}</div>
         </article>
@@ -130,38 +138,53 @@ export function StatusPanel({ overview }: { overview: Overview }) {
   const self = overview.resources.self;
   return (
     <aside className="status-panel card" data-testid="status-panel">
-      <h2>Estado de módulos y servicios</h2>
+      <h2>{t("status.title")}</h2>
       <div className="kv">
-        <span>Plataforma</span><b data-testid="services-overall">{overview.services ? overview.services.overall.toUpperCase() : "SIN DATOS"}</b>
-        <span>M00 Core</span><b>{overview.core.reachable ? `${overview.core.status} · ${overview.core.latency_ms ?? "—"} ms` : "no accesible"}</b>
-        <span>Registro de M01</span><b data-testid="registration-status">{overview.registration.status}</b>
+        <span>{t("status.platform")}</span>
+        <b data-testid="services-overall" data-value={overview.services?.overall ?? ""} title={overview.services?.overall ?? ""}>
+          {overview.services ? label("health", overview.services.overall) : t("status.noData")}
+        </b>
+        <span>{t("status.core")}</span>
+        <b>{overview.core.reachable
+          ? `${label("health", overview.core.status)} · ${overview.core.latency_ms !== null ? formatNumber(overview.core.latency_ms) : "—"} ms`
+          : t("status.coreUnreachable")}</b>
+        <span>{t("status.registration")}</span>
+        <b data-testid="registration-status" data-value={overview.registration.status} title={overview.registration.status}>
+          {label("registration", overview.registration.status)}
+        </b>
       </div>
-      <h3>Seguridad</h3>
+      <h3>{t("status.security")}</h3>
       {s ? (
         <div className="kv">
-          <span>Modo</span><b className={s.mode === "fail_closed" ? "warn" : ""} data-testid="safety-mode">{s.mode.toUpperCase()}</b>
-          <span>Ejecución de agentes</span><b>{s.agent_execution_allowed ? "permitida" : "denegada"}</b>
-          <span>Decisión por defecto</span><b>{s.default_policy_decision}</b>
-          <span>Contenido recuperado</span><b>{s.retrieved_content_trust}</b>
-          <span>Cargas documentales</span><b>deshabilitadas</b>
+          <span>{t("status.mode")}</span>
+          <b className={s.mode === "fail_closed" ? "warn" : ""} data-testid="safety-mode" data-value={s.mode} title={s.mode.toUpperCase()}>
+            {label("safety_mode", s.mode)}
+          </b>
+          <span>{t("status.agentExecution")}</span><b>{s.agent_execution_allowed ? t("status.allowed") : t("status.denied")}</b>
+          <span>{t("status.defaultDecision")}</span><b title={s.default_policy_decision}>{label("policy_decision", s.default_policy_decision)}</b>
+          <span>{t("status.retrievedContent")}</span><b title={s.retrieved_content_trust}>{label("trust", s.retrieved_content_trust)}</b>
+          <span>{t("status.uploads")}</span><b>{t("status.disabled")}</b>
         </div>
-      ) : <p className="muted">Sin datos de M00.</p>}
-      <h3>Recursos (cdip-m01)</h3>
+      ) : <p className="muted">{t("status.noCoreData")}</p>}
+      <h3>{t("status.resources")}</h3>
       {self ? (
         <div className="kv" data-testid="resources-self">
-          <span>Memoria</span><b>{(self.memory_bytes / 1048576).toFixed(1)} MiB{self.memory_limit_bytes ? ` / ${(self.memory_limit_bytes / 1048576).toFixed(0)} MiB` : ""}</b>
-          <span>CPU</span><b>{self.cpu_percent === null ? "midiendo…" : `${self.cpu_percent} %`}</b>
-          <span>Procesos</span><b>{self.pids ?? "—"}</b>
+          <span>{t("status.memory")}</span>
+          <b>{formatNumber(self.memory_bytes / 1048576)} MiB{self.memory_limit_bytes ? ` / ${formatNumber(self.memory_limit_bytes / 1048576, 0)} MiB` : ""}</b>
+          <span>{t("status.cpu")}</span><b>{self.cpu_percent === null ? t("status.measuring") : `${formatNumber(self.cpu_percent, 2)} %`}</b>
+          <span>{t("status.processes")}</span><b>{self.pids ?? "—"}</b>
         </div>
-      ) : <p className="muted">Lectura de cgroup no habilitada.</p>}
-      <p className="muted small">Plataforma: {overview.resources.platform.status} — {overview.resources.platform.detail}</p>
-      <h3>Módulos</h3>
+      ) : <p className="muted">{t("status.cgroupDisabled")}</p>}
+      <p className="muted small">
+        {t("status.platformResources", { status: label("indicator_status", overview.resources.platform.status), detail: overview.resources.platform.detail })}
+      </p>
+      <h3>{t("status.modules")}</h3>
       <ul className="module-list">
         {overview.modules.map((m) => (
           <li key={m.id} data-testid={`status-${m.id}`} data-status={m.visual_status}>
             <span className="dot" style={{ background: `var(${STATUS_META[m.visual_status].cssVar})` }} />
-            <span className="nav-id">{m.id}</span><span className="grow">{m.name}</span>
-            <span className={`badge st-${m.visual_status.toLowerCase()}`}>{STATUS_META[m.visual_status].label}</span>
+            <span className="nav-id">{m.id}</span><span className="grow">{moduleName(m.id, m.name)}</span>
+            <span className={`badge st-${m.visual_status.toLowerCase()}`} title={m.visual_status}>{STATUS_META[m.visual_status].label}</span>
           </li>
         ))}
       </ul>
@@ -176,30 +199,36 @@ export function EventsPanel({ events, modules, open, onToggle }: {
   return (
     <section className={`events-panel ${open ? "open" : ""}`} data-testid="events-panel" data-open={open ? "true" : "false"}>
       <button type="button" className="events-toggle" data-testid="events-toggle" onClick={onToggle} aria-expanded={open}>
-        <span>{open ? "▾" : "▸"} Actividad y eventos</span>
-        <span className="muted">{events.length} eventos · {modules.filter((m) => m.visual_status === "HEALTHY").length} módulos operativos</span>
+        <span>{open ? "▾" : "▸"} {t("events.title")}</span>
+        <span className="muted">{t("events.summary", { events: events.length, healthy: modules.filter((m) => m.visual_status === "HEALTHY").length })}</span>
       </button>
       {open && (
         <div className="events-body">
           <div className="events-list" data-testid="events-list">
-            {events.length === 0 && <p className="muted">Sin eventos registrados.</p>}
+            {events.length === 0 && <p className="muted">{t("events.empty")}</p>}
             {events.map((e) => (
-              <div key={e.event_id} className={`event sev-${e.severity}`} data-testid="event">
+              <div key={e.event_id} className={`event sev-${e.severity}`} data-testid="event" data-type={e.type}>
                 <span className="event-time">{formatTime(e.at)}</span>
                 <span className="event-src">{e.source}</span>
-                <span className="event-type">{e.type}</span>
+                <span className="event-type" title={e.type}>{label("event_type", e.type)}</span>
                 <span className="event-msg">{e.message}</span>
               </div>
             ))}
           </div>
           <table className="module-table" data-testid="events-module-table">
-            <thead><tr><th>Módulo</th><th>Catálogo</th><th>Registro</th><th>Ciclo de vida</th><th>Salud</th><th>Estado</th></tr></thead>
+            <thead><tr>
+              <th>{t("table.module")}</th><th>{t("table.catalog")}</th><th>{t("table.registered")}</th>
+              <th>{t("table.lifecycle")}</th><th>{t("table.health")}</th><th>{t("table.status")}</th>
+            </tr></thead>
             <tbody>
               {modules.map((m) => (
                 <tr key={m.id}>
-                  <td>{m.id} · {m.name}</td><td>{m.catalog_status}</td><td>{m.registered ? "sí" : "no"}</td>
-                  <td>{m.state ?? "—"}</td><td>{m.health ?? "—"}</td>
-                  <td><span className={`badge st-${m.visual_status.toLowerCase()}`}>{STATUS_META[m.visual_status].label}</span></td>
+                  <td>{m.id} · {moduleName(m.id, m.name)}</td>
+                  <td title={m.catalog_status}>{label("catalog_status", m.catalog_status)}</td>
+                  <td>{m.registered ? t("common.yes") : t("common.no")}</td>
+                  <td title={m.state ?? ""}>{label("lifecycle", m.state)}</td>
+                  <td title={m.health ?? ""}>{label("health", m.health)}</td>
+                  <td><span className={`badge st-${m.visual_status.toLowerCase()}`} title={m.visual_status}>{STATUS_META[m.visual_status].label}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -210,25 +239,45 @@ export function EventsPanel({ events, modules, open, onToggle }: {
   );
 }
 
-// ---------------------------------------------------------------- assistant (M02 placeholder)
-export function AssistantDrawer({ open, onClose, safetyMode }: { open: boolean; onClose: () => void; safetyMode: string | null }) {
+// ---------------------------------------------------------------- assistant access (M02 portal lives elsewhere: ADR-017)
+export function AssistantDrawer({ open, onClose, safetyMode, assistantStatus, portalUrl }: {
+  open: boolean; onClose: () => void; safetyMode: string | null; assistantStatus: ModuleView["visual_status"] | null;
+  portalUrl?: string | null;
+}) {
   if (!open) return null;
+  const required = ["M07", "M09", "M10", "M11", "M14"].map((id) => `${moduleName(id)} (${id})`).join(", ");
+  const status = assistantStatus ?? "UNKNOWN";
+  const operational = status === "HEALTHY" && !!portalUrl;
+  const port = portalUrl ? (new URL(portalUrl).port || "80") : "";
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <aside className="drawer" data-testid="assistant-drawer" role="dialog" aria-modal="true" aria-label="Cognitive Assistant"
+      <aside className="drawer" data-testid="assistant-drawer" role="dialog" aria-modal="true" aria-label={t("assistant.title")}
              onClick={(e) => e.stopPropagation()}>
         <div className="card-head">
-          <h2>Cognitive Assistant</h2>
-          <button type="button" className="icon-btn" data-testid="assistant-close" onClick={onClose} aria-label="Cerrar">✕</button>
+          <h2>{t("assistant.title")}</h2>
+          <button type="button" className="icon-btn" data-testid="assistant-close" onClick={onClose} aria-label={t("common.close")}>✕</button>
         </div>
-        <span className="badge st-not_implemented">M02 · NOT_IMPLEMENTED</span>
-        <p>El asistente cognitivo (M02) todavía no está implementado. Este acceso está preparado para su futura integración.</p>
+        <span className={`badge st-${status.toLowerCase()}`} data-testid="assistant-status" data-status={status}>
+          M02 · {STATUS_META[status].label}
+        </span>
+        {status === "NOT_IMPLEMENTED" && <p>{t("assistant.notImplemented")}</p>}
+        {status !== "NOT_IMPLEMENTED" && !operational && <p data-testid="assistant-not-operational">{t("assistant.notOperational")}</p>}
+        {operational && (
+          <>
+            <p>{t("assistant.portalAvailable")}</p>
+            <a className="portal-link" data-testid="assistant-portal-link" href={portalUrl!} target="_blank" rel="noopener noreferrer">
+              {t("assistant.open")} ↗
+            </a>
+            <p className="muted small">{t("assistant.portalHint", { port })}</p>
+          </>
+        )}
         <ul className="muted">
-          <li>Carga de documentos: <b>deshabilitada</b>.</li>
-          <li>Ejecución de agentes: <b>denegada</b> (modo de seguridad {safetyMode ? safetyMode.toUpperCase() : "desconocido"}).</li>
-          <li>Requiere M02, M09 (Harness), M10 (Guardrails) y M14 (IAM) operativos.</li>
+          <li>{t("assistant.uploads")} <b>{t("assistant.uploadsValue")}</b>.</li>
+          <li>{t("assistant.agents")} <b>{t("assistant.agentsValue", { mode: safetyMode ? label("safety_mode", safetyMode) : t("assistant.unknownMode") })}</b>.</li>
+          <li>{t("assistant.requires", { modules: required })}</li>
         </ul>
       </aside>
     </div>
   );
 }
+

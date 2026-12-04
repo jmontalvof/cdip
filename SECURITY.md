@@ -44,6 +44,18 @@
 | Exposición | Solo `127.0.0.1:17000-17001`; acceso remoto por túnel SSH | `test_every_service_is_hardened_and_cdip_owned` |
 | Guardrails y Harness | Se mantienen en `fail_closed` | E2E `safety-mode = FAIL_CLOSED` |
 
+## 2ter. Controles añadidos en la fase M02 (y CR-0003)
+
+| Control | Implementación | Prueba |
+|---|---|---|
+| Portal sin superficie de entrada | Sin `<form>`, `<input>` ni `<iframe>`; consulta, adjuntar y enviar deshabilitados mientras la función no esté disponible; solo GET/HEAD (405 en otro caso) | `test_read_only_and_security_headers`, E2E `test_nothing_is_simulated_and_no_input_surface` |
+| Cargas documentales | `UPLOADS_ALLOWED = False` en código hasta M14 | `test_feature_catalogue_has_the_13_portal_functions` |
+| Sin fuga de componentes internos al usuario | Contrato `assistant.portal-status` con `additionalProperties: false` y `reason` enumerado; IDs de correlación con prefijo neutro | `test_end_user_api_never_exposes_internal_components`, ejemplo `invalid-2.json`, E2E |
+| Anti-SSRF en M02 | `core_url` y `public_base_url` limitados a `cdip-*` o loopback | `test_config_is_fail_closed` |
+| Enlace M01 → M02 | Solo enlace (`target=_blank`, `rel=noopener noreferrer`), sin proxy ni incrustación; URL limitada a origen loopback | `test_assistant_portal_url_is_loopback_only`, E2E M01 `assistant` |
+| Exposición | Solo `127.0.0.1:17000-17002`; acceso remoto por túnel SSH | `test_every_service_is_hardened_and_cdip_owned` |
+| Aislamiento | Sin `depends_on`; M02 sigue sirviendo con M00 o M01 caídos, y M01 con M02 caído | `scripts/m02_isolation_check.sh`, `test_m02_isolated_from_m00_failure_and_reregisters_after_restart` |
+
 ## 3. Riesgos conocidos y pendientes
 
 - **Sin IAM todavía (M14).** El token de registro es un secreto compartido para la máquina, no identidad de usuario.

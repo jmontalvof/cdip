@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModuleView } from "../types";
 import { GRAPH_SIZE, INITIAL_VIEW, STATUS_META, STATUS_ORDER, layoutNodes, pan, zoomAt, type Viewport } from "../logic";
+import { moduleName, moduleShortName, t } from "../i18n";
 
 interface Props {
   modules: ModuleView[];
@@ -96,21 +97,21 @@ export function ModuleGraph({ modules, onSelect }: Props) {
          data-fullscreen={fullscreen ? "true" : "false"}>
       <div className="card-head">
         <div>
-          <h2>Grafo de módulos</h2>
-          <p className="muted">{nodes.length} módulos del catálogo · M00 Core en el centro</p>
+          <h2>{t("graph.title")}</h2>
+          <p className="muted">{t("graph.subtitle", { count: nodes.length })}</p>
         </div>
-        <div className="graph-tools" role="toolbar" aria-label="Controles del grafo">
-          <button type="button" data-testid="zoom-in" title="Acercar (+)" onClick={() => setView((v) => zoomAt(v, 1.2))}>＋</button>
-          <button type="button" data-testid="zoom-out" title="Alejar (−)" onClick={() => setView((v) => zoomAt(v, 1 / 1.2))}>－</button>
-          <button type="button" data-testid="zoom-reset" title="Restablecer vista (0)" onClick={() => setView(INITIAL_VIEW)}>⟲</button>
+        <div className="graph-tools" role="toolbar" aria-label={t("graph.tools")}>
+          <button type="button" data-testid="zoom-in" title={t("graph.zoomIn")} aria-label={t("graph.zoomIn")} onClick={() => setView((v) => zoomAt(v, 1.2))}>＋</button>
+          <button type="button" data-testid="zoom-out" title={t("graph.zoomOut")} aria-label={t("graph.zoomOut")} onClick={() => setView((v) => zoomAt(v, 1 / 1.2))}>－</button>
+          <button type="button" data-testid="zoom-reset" title={t("graph.reset")} aria-label={t("graph.reset")} onClick={() => setView(INITIAL_VIEW)}>⟲</button>
           <span className="zoom-level" data-testid="zoom-level">{Math.round(view.scale * 100)}%</span>
-          <button type="button" data-testid="fullscreen" title="Pantalla completa" onClick={toggleFullscreen}>
+          <button type="button" data-testid="fullscreen" title={fullscreen ? t("graph.exitFullscreen") : t("graph.fullscreen")} aria-label={fullscreen ? t("graph.exitFullscreen") : t("graph.fullscreen")} onClick={toggleFullscreen}>
             {fullscreen ? "⤡" : "⤢"}
           </button>
         </div>
       </div>
       <svg ref={svgRef} className="graph-svg" viewBox={`${-HALF} ${-HALF} ${GRAPH_SIZE} ${GRAPH_SIZE}`}
-           role="img" aria-label="Grafo interactivo de los 17 módulos de CDIP" tabIndex={0}
+           role="img" aria-label={t("graph.aria")} tabIndex={0}
            onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerLeave={endDrag}
            onKeyDown={onKey} data-scale={view.scale} data-tx={view.tx} data-ty={view.ty}>
         <defs>
@@ -132,13 +133,13 @@ export function ModuleGraph({ modules, onSelect }: Props) {
             return (
               <g key={n.id} data-node={n.id} data-status={status} className={`node st-${status.toLowerCase()}`}
                  transform={`translate(${n.x} ${n.y})`} tabIndex={0} role="button"
-                 aria-label={`${n.id} ${m?.name ?? ""}: ${STATUS_META[status].label}`}
+                 aria-label={`${n.id} ${moduleName(n.id, m?.name)}: ${STATUS_META[status].label}`}
                  onClick={() => onSelect(n.id)} onKeyDown={(e) => { if (e.key === "Enter") onSelect(n.id); }}
                  onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}>
                 <circle r={n.r} className="node-circle" style={{ stroke: `var(${STATUS_META[status].cssVar})` }} />
                 <circle r={n.r - 7} className="node-core" style={{ fill: `var(${STATUS_META[status].cssVar})` }} />
                 <text className="node-id" y={n.central ? -4 : -2}>{n.id}</text>
-                <text className="node-name" y={n.central ? 14 : 12}>{shortName(m?.name ?? n.id, n.central)}</text>
+                <text className="node-name" y={n.central ? 14 : 12}>{shortName(moduleShortName(n.id, m?.name), n.central)}</text>
               </g>
             );
           })}
@@ -146,12 +147,12 @@ export function ModuleGraph({ modules, onSelect }: Props) {
       </svg>
       {hovered && (
         <div className="graph-tooltip" data-testid="graph-tooltip">
-          <strong>{hovered.id} · {hovered.name}</strong>
+          <strong>{hovered.id} · {moduleName(hovered.id, hovered.name)}</strong>
           <span className={`badge st-${hovered.visual_status.toLowerCase()}`}>{STATUS_META[hovered.visual_status].label}</span>
           <span className="muted">{hovered.detail}</span>
         </div>
       )}
-      <ul className="legend" aria-label="Leyenda de estados">
+      <ul className="legend" aria-label={t("graph.legend")}>
         {STATUS_ORDER.map((s) => (
           <li key={s}><span className="dot" style={{ background: `var(${STATUS_META[s].cssVar})` }} />{STATUS_META[s].description}</li>
         ))}
@@ -161,6 +162,6 @@ export function ModuleGraph({ modules, onSelect }: Props) {
 }
 
 function shortName(name: string, central: boolean): string {
-  const max = central ? 14 : 11;
+  const max = central ? 14 : 12;
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }

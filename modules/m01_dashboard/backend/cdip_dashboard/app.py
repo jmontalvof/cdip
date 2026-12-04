@@ -127,7 +127,7 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
         body = {"module_id": MODULE_ID, "version": __version__, "status": status, "checked_at": now_iso(),
                 "checks": [{"name": "frontend", "status": "ok" if ui else "down"},
                            {"name": "core", "status": "ok" if core_ok else "degraded",
-                            "detail": "M00 accesible" if core_ok else "M00 no accesible o aún no consultado"}]}
+                            "detail": "núcleo (M00) accesible" if core_ok else "núcleo (M00) no accesible o aún no consultado"}]}
         return JSONResponse(body, 200 if status != "down" else 503)
 
     @app.get("/metrics", response_class=PlainTextResponse)
@@ -150,7 +150,8 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
         return {"platform": {"name": PLATFORM_NAME, "acronym": PLATFORM_ACRONYM}, "module_id": MODULE_ID,
                 "version": __version__, "started_at": started["at"],
                 "refresh": {"min_s": REFRESH_MIN_S, "max_s": REFRESH_MAX_S, "default_s": settings.refresh_default_s},
-                "capabilities": {"document_upload": False, "agent_execution": False, "assistant": "NOT_IMPLEMENTED"}}
+                "capabilities": {"document_upload": False, "agent_execution": False},
+                "assistant_portal_url": settings.assistant_portal_url}
 
     @app.get("/api/v1/overview")
     async def overview(request: Request) -> dict[str, Any]:

@@ -9,9 +9,9 @@ indicators:
   - {key: vectors_stored,    label: Vectores almacenados,   category: vectorial,  provider: M05, source: none}
   - {key: queries_total,     label: Consultas realizadas,   category: cognitivo,  provider: M07, source: none}
   - {key: active_agents,     label: Agentes activos,        category: cognitivo,  provider: M09, source: none}
-  - {key: ai_evals,          label: AI Evals,               category: cognitivo,  provider: M13, source: none}
-  - {key: guardrails,        label: Guardrails,             category: seguridad,  provider: M10, source: core.safety.guardrails}
-  - {key: harness,           label: Estado del Harness,     category: seguridad,  provider: M09, source: core.safety.harness}
+  - {key: ai_evals,          label: Evaluación de IA,       category: cognitivo,  provider: M13, source: none}
+  - {key: guardrails,        label: Salvaguardas,           category: seguridad,  provider: M10, source: core.safety.guardrails}
+  - {key: harness,           label: Control de agentes,     category: seguridad,  provider: M09, source: core.safety.harness}
   - {key: services_status,   label: Estado de los servicios, category: servicios, provider: M00, source: core.health.aggregate}
   - {key: contracts_registered, label: Contratos registrados, category: servicios, provider: M00, source: core.contracts}
   - {key: m01_memory,        label: Memoria cdip-m01,       category: recursos,   provider: M01, source: self.cgroup.memory}

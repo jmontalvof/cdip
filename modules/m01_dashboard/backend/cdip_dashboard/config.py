@@ -41,6 +41,8 @@ class DashboardSettings(BaseModel):
     # 0 disables it (unit tests).
     core_poll_interval_s: float = Field(default=10.0, ge=0, le=300)
     public_base_url: str = "http://cdip-m01:8000"
+    # Browser-side URL of the end-user portal (M02), reached through the SSH tunnel. Loopback only until M14 (ADR-017).
+    assistant_portal_url: str = "http://localhost:17002"
     registration_token: SecretStr | None = None
     static_dir: Path = MODULE_DIR / "frontend" / "dist"
     module_dir: Path = MODULE_DIR
@@ -65,6 +67,16 @@ class DashboardSettings(BaseModel):
             raise ValueError(f"invalid service URL {v!r}")
         if not (host.startswith("cdip-") or host in ("127.0.0.1", "localhost")):
             raise ValueError(f"URL host must be a CDIP service or loopback: {host!r}")
+        return v.rstrip("/")
+
+    @field_validator("assistant_portal_url")
+    @classmethod
+    def _portal_url(cls, v: str) -> str:
+        """M01 only links to the portal (never proxies it). Loopback hosts only while CDIP is not exposed (M14)."""
+        parts = urlsplit(v)
+        if parts.scheme not in ("http", "https") or parts.username or parts.password or parts.path not in ("", "/") \
+                or parts.query or parts.fragment or (parts.hostname or "") not in ("localhost", "127.0.0.1"):
+            raise ValueError(f"assistant_portal_url must be a loopback http(s) origin: {v!r}")
         return v.rstrip("/")
 
     @field_validator("registration_token")

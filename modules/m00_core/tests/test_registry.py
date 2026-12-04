@@ -36,7 +36,7 @@ def test_planned_module_cannot_register_with_real_catalog(contracts):
 def test_real_catalog_lists_m00_to_m16_with_authorized_implemented():
     catalog = ModuleCatalog.load(CORE_DIR / "config" / "module_catalog.yaml")
     assert [m.id for m in catalog.modules] == [f"M{i:02d}" for i in range(17)]
-    assert [m.id for m in catalog.modules if m.status == "implemented"] == ["M00", "M01"]  # CR-0002
+    assert [m.id for m in catalog.modules if m.status == "implemented"] == ["M00", "M01", "M02"]  # CR-0002, CR-0004
 
 
 @pytest.mark.parametrize("overrides,match", [

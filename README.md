@@ -7,15 +7,18 @@ con Agent Harness, Guardrails y AI Evals desde el diseño.
 
 CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOURCES.md](PROTECTED_RESOURCES.md)).
 
-## Estado actual — Fase 1: M00 Core + M01 Dashboard
+## Estado actual — Fase 2: M00 Core + M01 Dashboard administrativo + M02 Asistente cognitivo
 
 | Módulo | Estado |
 |---|---|
 | M00 — Core | **Implementado, cerrado y congelado** ([CR-0000](docs/change-control/CR-0000-M00-BASELINE.md)) |
-| M01 — Dashboard | **Implementado** (pendiente de cierre formal). `127.0.0.1:17001` — ver [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
-| M02 – M16 | **Planificados**, no implementados. El dashboard los muestra como `NOT_IMPLEMENTED`. |
+| M01 — Dashboard administrativo | **Implementado y cerrado** (`fac8696`); interfaz en español (CR-0003). `127.0.0.1:17001` — ver [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
+| M02 — Asistente cognitivo (portal del usuario final) | **Implementado y cerrado** (CR-0004, 2026-12-04; alcance estructural, sin funciones operativas hasta M03–M16). `127.0.0.1:17002` — ver [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
+| M03 – M16 | **Planificados**, no implementados. El panel administrativo los muestra como «No implementado». |
 
-No se debe iniciar M02 ni ningún otro módulo sin autorización expresa. Cualquier cambio en M00 requiere una Change Request aprobada
+Idioma oficial de la interfaz: **español de España (es-ES)** (ADR-018).
+
+No se debe iniciar M03 ni ningún otro módulo sin autorización expresa. Cualquier cambio en M00 requiere una Change Request aprobada
 y regresión completa ([docs/change-control/CHANGE_CONTROL.md](docs/change-control/CHANGE_CONTROL.md)).
 
 Activar el hook local de calidad: `git config core.hooksPath scripts/hooks`.
@@ -25,7 +28,8 @@ Activar el hook local de calidad: `git config core.hooksPath scripts/hooks`.
 ```
 /opt/cdip
 ├── modules/
-│   ├── m01_dashboard/            # M01: backend FastAPI + frontend React/TS (compilado en Docker)
+│   ├── m01_dashboard/            # M01: panel administrativo (FastAPI + React/TS compilado en Docker)
+│   ├── m02_cognitive_assistant/  # M02: portal del usuario final (FastAPI + React/TS compilado en Docker)
 │   └── m00_core/                 # M00 Core (congelado)
 │       ├── module.yaml           # manifiesto (contrato core.module-manifest@1.0.0)
 │       ├── backend/cdip_core/    # código Python del Core
@@ -55,17 +59,21 @@ scripts/validate.sh
 # Secreto local de registro (una vez; fuera de Git)
 (umask 077; mkdir -p secrets) && python3 -c "import secrets;print(secrets.token_urlsafe(48))" > secrets/cdip_registration_token && chmod 644 secrets/cdip_registration_token
 
-# Despliegue (cdip-core 127.0.0.1:17000 y cdip-m01 127.0.0.1:17001)
+# Despliegue (cdip-core 127.0.0.1:17000, cdip-m01 127.0.0.1:17001, cdip-m02 127.0.0.1:17002)
 docker compose -p cdip up -d --build
 curl -s http://127.0.0.1:17000/health/ready
 curl -s http://127.0.0.1:17001/health/ready
+curl -s http://127.0.0.1:17002/health/ready
 
 # Acceso al dashboard desde otro equipo (solo por túnel SSH; CDIP no se expone públicamente)
-ssh -N -L 17001:127.0.0.1:17001 <usuario>@<host>    # y abrir http://localhost:17001
+ssh -N -L 17001:127.0.0.1:17001 -L 17002:127.0.0.1:17002 <usuario>@<host>
+#   panel administrativo: http://localhost:17001 · portal del usuario final: http://localhost:17002
 
 # E2E (contenedor efímero con Playwright) y aislamiento de fallos
 scripts/m01_e2e.sh registered
 scripts/m01_isolation_check.sh
+scripts/m02_e2e.sh registered
+scripts/m02_isolation_check.sh      # caída de M00, de M01 y de M02
 ```
 
 ## Documentación
@@ -83,5 +91,7 @@ scripts/m01_isolation_check.sh
 | [PROTECTED_RESOURCES.md](PROTECTED_RESOURCES.md) | Inventario de recursos ajenos protegidos |
 | [docs/modules/M00_CORE.md](docs/modules/M00_CORE.md) | Documentación técnica de M00 |
 | [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) | Documentación técnica de M01 |
+| [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) | Documentación técnica de M02 |
+| [docs/architecture/USER_PORTAL_SEPARATION.md](docs/architecture/USER_PORTAL_SEPARATION.md) | Separación portal del usuario / panel administrativo |
 | [docs/architecture/TECHNOLOGY_EVALUATION.md](docs/architecture/TECHNOLOGY_EVALUATION.md) | Evaluación de licencias y alternativas permisivas |
 | [docs/change-control/CHANGE_CONTROL.md](docs/change-control/CHANGE_CONTROL.md) | Control de cambios y congelación de M00 |

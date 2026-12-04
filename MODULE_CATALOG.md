@@ -3,11 +3,14 @@
 Fuente de verdad: [`modules/m00_core/config/module_catalog.yaml`](modules/m00_core/config/module_catalog.yaml).
 El Core rechaza el registro de cualquier módulo cuyo estado en el catálogo no sea `implemented`.
 
+Los nombres del catálogo son identificadores técnicos y no se traducen. Cada frontend muestra un nombre visible en
+español (es-ES, ADR-018) resuelto por ID; por ejemplo, M00 «Núcleo», M01 «Panel administrativo» y M02 «Asistente cognitivo».
+
 | ID | Módulo | Slug | Namespace reservado | Estado | Responsabilidad prevista |
 |---|---|---|---|---|---|
 | M00 | Core | `core` | `core.*` | **implemented** | Registro, descubrimiento, ciclo de vida, contratos, salud, correlación, validación de arquitectura |
-| M01 | Dashboard | `dashboard` | `dashboard.*` | **implemented** (CR-0001) | UI de estado de la plataforma (consume la API de M00; M12 en el futuro) |
-| M02 | Cognitive Assistant | `cognitive-assistant` | `assistant.*` | planned | Asistente conversacional, adjuntar uno o varios PDF |
+| M01 | Dashboard | `dashboard` | `dashboard.*` | **implemented** (CR-0001) | Panel administrativo: estado de la plataforma (consume la API de M00; M12 en el futuro) |
+| M02 | Cognitive Assistant | `cognitive-assistant` | `assistant.*` | **implemented** (CR-0004) | Portal del usuario final (DP-014 A): asistente conversacional, adjuntar uno o varios PDF, documentos, búsqueda, informes |
 | M03 | Document Repository | `document-repository` | `documents.*` | planned | Almacenamiento permanente de originales, versionado e integridad (sha256) |
 | M04 | Document Intelligence | `document-intelligence` | `docintel.*` | planned | Extracción de texto, tablas y layout, OCR |
 | M05 | Vector Engine | `vector-engine` | `vectors.*` | planned | Embeddings (BGE-M3) e índice vectorial (pgvector) |

@@ -2,7 +2,7 @@
 
 Estado: **diseño documentado (ADR-017), sin implementar.** Fecha: 2026-12-03.
 Este documento no crea módulos, no cambia el catálogo de M00 y no modifica recursos protegidos.
-La ubicación concreta del portal es una decisión pendiente (DP-014).
+DP-014 aprobada el 2026-12-03: **opción A** (el portal es el frontend de M02). Idioma de ambos productos: es-ES (ADR-018).
 
 ## 1. Dos productos, dos audiencias
 
@@ -35,11 +35,11 @@ La ubicación concreta del portal es una decisión pendiente (DP-014).
 7. **Fallos aislados.** Una caída del portal no afecta al Dashboard ni al revés. El Dashboard mostrará el estado del
    módulo que aloje el portal como cualquier otro módulo.
 
-## 3. Ubicación del portal (DP-014, pendiente)
+## 3. Ubicación del portal (DP-014, aprobada: opción A)
 
 | Opción | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| **A (recomendada)** | El portal es el frontend de **M02 Cognitive Assistant**, que compone M03, M06, M07, M15 y M16 por sus APIs (patrón BFF, como M01) | No requiere un módulo nuevo ni una CR del catálogo; M02 ya es la entrada conversacional del usuario | M02 acumula más responsabilidad de UI |
+| **A (recomendada)** | El portal es el frontend de **M02 Cognitive Assistant**, que compone M03, M06, M07, M15 y M16 por sus APIs (patrón BFF, como M01) | No requiere un módulo nuevo ni ampliar el catálogo (activar M02 sí requiere la CR habitual de estado, CR-0004); M02 ya es la entrada conversacional del usuario | M02 acumula más responsabilidad de UI |
 | B | Un módulo nuevo `user-portal` (M17) como BFF del usuario final | Separación máxima de la UI | Requiere una CR sobre el catálogo de M00 (17 → 18 módulos) y cambiar el contrato `dashboard.overview` (exactamente 17 nodos) en una versión 2.0.0 |
 | C | Cada módulo funcional publica su propia UI (micro-frontends) | Máximo desacoplamiento | Experiencia fragmentada y más superficie de seguridad |
 

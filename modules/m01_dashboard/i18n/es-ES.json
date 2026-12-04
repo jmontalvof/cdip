@@ -1,0 +1,317 @@
+{
+  "locale": "es-ES",
+  "platform": {
+    "name": "Cognitive Document Intelligence Platform",
+    "acronym": "CDIP"
+  },
+  "modules": {
+    "M00": {
+      "name": "Núcleo",
+      "short": "Núcleo"
+    },
+    "M01": {
+      "name": "Panel administrativo",
+      "short": "Panel"
+    },
+    "M02": {
+      "name": "Asistente cognitivo",
+      "short": "Asistente"
+    },
+    "M03": {
+      "name": "Repositorio documental",
+      "short": "Repositorio"
+    },
+    "M04": {
+      "name": "Inteligencia documental",
+      "short": "Inteligencia"
+    },
+    "M05": {
+      "name": "Motor vectorial",
+      "short": "Vectores"
+    },
+    "M06": {
+      "name": "Búsqueda semántica",
+      "short": "Búsqueda"
+    },
+    "M07": {
+      "name": "Generación aumentada por recuperación",
+      "short": "Generación"
+    },
+    "M08": {
+      "name": "Grafo de conocimiento",
+      "short": "Grafo"
+    },
+    "M09": {
+      "name": "Entorno de control de agentes",
+      "short": "Agentes"
+    },
+    "M10": {
+      "name": "Motor de salvaguardas",
+      "short": "Salvaguardas"
+    },
+    "M11": {
+      "name": "Pasarela de modelos de lenguaje",
+      "short": "Modelos"
+    },
+    "M12": {
+      "name": "Monitorización y observabilidad",
+      "short": "Observación"
+    },
+    "M13": {
+      "name": "Evaluación de IA",
+      "short": "Evaluación"
+    },
+    "M14": {
+      "name": "Seguridad e identidades",
+      "short": "Seguridad"
+    },
+    "M15": {
+      "name": "Informes",
+      "short": "Informes"
+    },
+    "M16": {
+      "name": "Visor de PDF",
+      "short": "Visor PDF"
+    }
+  },
+  "values": {
+    "visual_status": {
+      "HEALTHY": "Operativo",
+      "PROCESSING": "En procesamiento",
+      "DEGRADED": "Degradado",
+      "ERROR": "Error",
+      "NOT_IMPLEMENTED": "No implementado",
+      "UNKNOWN": "Sin datos"
+    },
+    "visual_status_description": {
+      "HEALTHY": "Operativo y saludable",
+      "PROCESSING": "Arrancando, registrándose o deteniéndose",
+      "DEGRADED": "Funciona con degradación o no está registrado",
+      "ERROR": "Fallo o sin respuesta",
+      "NOT_IMPLEMENTED": "Pendiente de implementación",
+      "UNKNOWN": "Núcleo no disponible: estado desconocido"
+    },
+    "indicator_status": {
+      "AVAILABLE": "Disponible",
+      "NOT_IMPLEMENTED": "No implementado",
+      "UNAVAILABLE": "No disponible"
+    },
+    "indicator_category": {
+      "documental": "Documental",
+      "vectorial": "Vectorial",
+      "cognitivo": "Cognitivo",
+      "seguridad": "Seguridad",
+      "servicios": "Servicios",
+      "recursos": "Recursos"
+    },
+    "catalog_status": {
+      "implemented": "Implementado",
+      "planned": "Planificado",
+      "unknown": "Desconocido"
+    },
+    "lifecycle": {
+      "discovered": "Descubierto",
+      "registered": "Registrado",
+      "starting": "Arrancando",
+      "running": "En ejecución",
+      "degraded": "Degradado",
+      "stopping": "Deteniéndose",
+      "stopped": "Detenido",
+      "failed": "Fallido",
+      "not_deployed": "No desplegado"
+    },
+    "health": {
+      "ok": "Correcta",
+      "degraded": "Degradada",
+      "down": "Caída",
+      "unknown": "Desconocida",
+      "inactive": "Inactiva",
+      "unreachable": "No accesible"
+    },
+    "registration": {
+      "registered": "Registrado",
+      "pending": "Pendiente",
+      "rejected": "Rechazado",
+      "disabled": "Deshabilitado",
+      "core_unreachable": "Núcleo no accesible"
+    },
+    "safety_mode": {
+      "fail_closed": "Bloqueo preventivo",
+      "enforced": "Controles aplicados"
+    },
+    "policy_decision": {
+      "deny": "Denegar",
+      "allow": "Permitir",
+      "review": "Revisión humana"
+    },
+    "trust": {
+      "untrusted": "No confiable",
+      "trusted": "Confiable"
+    },
+    "criticality": {
+      "critical": "Crítica",
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Baja"
+    },
+    "severity": {
+      "info": "Información",
+      "warning": "Aviso",
+      "error": "Error"
+    },
+    "event_type": {
+      "core.reachable": "Núcleo accesible",
+      "core.unreachable": "Núcleo no accesible",
+      "module.status_changed": "Cambio de estado",
+      "module.lifecycle": "Ciclo de vida",
+      "dashboard.registration": "Registro del panel",
+      "dashboard.started": "Inicio del panel"
+    },
+    "capability": {
+      "dashboard.overview": "Vista general",
+      "dashboard.events": "Eventos",
+      "dashboard.ui": "Interfaz web",
+      "core.registry": "Registro de módulos",
+      "core.discovery": "Descubrimiento",
+      "core.lifecycle": "Ciclo de vida",
+      "core.contracts": "Contratos",
+      "core.health": "Salud",
+      "core.correlation": "Correlación",
+      "core.archcheck": "Validación de arquitectura"
+    }
+  },
+  "m00_phrases": {
+    "exact": {
+      "health ok": "salud correcta",
+      "health degraded": "salud degradada",
+      "health down": "salud caída",
+      "health unknown": "salud desconocida",
+      "health inactive": "salud inactiva",
+      "registered via self-registration": "registrado por autorregistro",
+      "registered via discovery": "registrado por descubrimiento",
+      "registered via bootstrap": "registrado en el arranque",
+      "core bootstrap": "arranque del núcleo",
+      "cdip-m01 self-registration": "autorregistro de cdip-m01",
+      "health report too large": "informe de salud demasiado grande",
+      "health report is not JSON": "el informe de salud no es JSON",
+      "health report violates core.health-report contract": "el informe de salud incumple el contrato",
+      "health report module_id mismatch": "el informe de salud pertenece a otro módulo",
+      "unknown status reported": "estado desconocido notificado",
+      "core": "núcleo"
+    },
+    "patterns": [
+      {
+        "match": "^http (\\d{3})$",
+        "replace": "HTTP $1"
+      },
+      {
+        "match": "^timeout after ([0-9.]+)s$",
+        "replace": "tiempo de espera agotado ($1 s)"
+      },
+      {
+        "match": "^probe error: (\\w+)$",
+        "replace": "error de sondeo ($1)"
+      }
+    ]
+  },
+  "ui": {
+    "theme.light": "Claro",
+    "theme.dark": "Oscuro",
+    "theme.tech": "Azul tecnológico",
+    "theme.group": "Tema visual",
+    "topbar.toggleSidebar": "Mostrar u ocultar el menú",
+    "topbar.coreConnected": "Núcleo conectado · {ms} ms",
+    "topbar.connecting": "Conectando…",
+    "topbar.coreUnavailable": "Núcleo no disponible",
+    "topbar.refresh": "Actualización",
+    "topbar.refreshSeconds": "{s} s",
+    "topbar.pause": "Pausar la actualización",
+    "topbar.resume": "Reanudar la actualización",
+    "topbar.updated": "Actualizado: {time}",
+    "topbar.assistant": "Asistente cognitivo",
+    "nav.aria": "Módulos",
+    "nav.dashboard": "Panel principal",
+    "nav.catalog": "Catálogo de módulos",
+    "indicators.aria": "Indicadores",
+    "indicators.source": "Fuente: {source}",
+    "status.title": "Estado de módulos y servicios",
+    "status.platform": "Plataforma",
+    "status.core": "Núcleo (M00)",
+    "status.coreUnreachable": "no accesible",
+    "status.registration": "Registro del panel",
+    "status.noData": "Sin datos",
+    "status.security": "Seguridad",
+    "status.mode": "Modo",
+    "status.agentExecution": "Ejecución de agentes",
+    "status.allowed": "permitida",
+    "status.denied": "denegada",
+    "status.defaultDecision": "Decisión por defecto",
+    "status.retrievedContent": "Contenido recuperado",
+    "status.uploads": "Cargas documentales",
+    "status.disabled": "deshabilitadas",
+    "status.noCoreData": "Sin datos del núcleo.",
+    "status.resources": "Recursos (cdip-m01)",
+    "status.memory": "Memoria",
+    "status.cpu": "CPU",
+    "status.processes": "Procesos",
+    "status.measuring": "midiendo…",
+    "status.cgroupDisabled": "La lectura de recursos del contenedor no está habilitada.",
+    "status.platformResources": "Recursos de la plataforma: {status}. {detail}",
+    "status.modules": "Módulos",
+    "events.title": "Actividad y eventos",
+    "events.summary": "{events} eventos · {healthy} módulos operativos",
+    "events.empty": "Sin eventos registrados.",
+    "table.module": "Módulo",
+    "table.catalog": "Catálogo",
+    "table.registered": "Registro",
+    "table.lifecycle": "Ciclo de vida",
+    "table.health": "Salud",
+    "table.status": "Estado",
+    "common.yes": "sí",
+    "common.no": "no",
+    "common.none": "ninguna",
+    "common.close": "Cerrar",
+    "assistant.title": "Asistente cognitivo",
+    "assistant.notImplemented": "El asistente cognitivo todavía no está implementado. Este acceso está preparado para su futura integración.",
+    "assistant.uploads": "Carga de documentos:",
+    "assistant.uploadsValue": "deshabilitada",
+    "assistant.agents": "Ejecución de agentes:",
+    "assistant.agentsValue": "denegada (modo de seguridad: {mode})",
+    "assistant.requires": "Las respuestas del asistente requieren que estén operativos: {modules}.",
+    "assistant.unknownMode": "desconocido",
+    "assistant.open": "Abrir el portal del asistente",
+    "assistant.portalAvailable": "El portal del usuario final está operativo y se abre en una ventana independiente.",
+    "app.stale": "No se pudo actualizar ({error}).",
+    "app.staleKept": "Se muestra la última información real recibida.",
+    "app.loading": "Cargando datos reales del núcleo…",
+    "app.httpError": "error HTTP {status} en {path}",
+    "app.timeout": "tiempo de espera agotado",
+    "app.network": "error de red",
+    "graph.title": "Grafo de módulos",
+    "graph.subtitle": "{count} módulos del catálogo · Núcleo en el centro",
+    "graph.tools": "Controles del grafo",
+    "graph.zoomIn": "Acercar (+)",
+    "graph.zoomOut": "Alejar (−)",
+    "graph.reset": "Restablecer la vista (0)",
+    "graph.fullscreen": "Pantalla completa",
+    "graph.exitFullscreen": "Salir de pantalla completa",
+    "graph.aria": "Grafo interactivo de los 17 módulos de CDIP",
+    "graph.legend": "Leyenda de estados",
+    "detail.catalog": "Catálogo: {status} · {registered}",
+    "detail.registered": "registrado en el núcleo",
+    "detail.notRegistered": "no registrado en el núcleo",
+    "detail.back": "← Panel principal",
+    "detail.notImplementedNote": "Módulo pendiente de implementación. No se muestran métricas ni estados operativos porque no existen.",
+    "detail.error": "No se pudo obtener el detalle: {error}",
+    "detail.version": "Versión",
+    "detail.criticality": "Criticidad",
+    "detail.capabilities": "Capacidades",
+    "detail.issues": "Incidencias",
+    "detail.health": "Salud",
+    "detail.notProbed": "no sondeado",
+    "detail.registeredAt": "Registrado",
+    "detail.history": "Historial del ciclo de vida (registrado por el núcleo)",
+    "assistant.notOperational": "El portal del asistente no está operativo en este momento.",
+    "assistant.portalHint": "Requiere el túnel SSH del puerto {port}."
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "platform": {
+    "name": "Cognitive Document Intelligence Platform",
+    "acronym": "CDIP"
+  },
+  "generated_at": "2026-12-03T10:00:00Z",
+  "correlation_id": "m02-example-0001",
+  "availability_checked": false,
+  "features": [
+    {
+      "key": "new_conversation",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "conversation_history",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "query",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "attach_pdf",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "my_documents",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "document_library",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "document_viewer",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "processing_progress",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "search",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "compare_documents",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "research",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "references",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    },
+    {
+      "key": "my_reports",
+      "status": "UNKNOWN",
+      "available": false,
+      "reason": "platform_unreachable"
+    }
+  ],
+  "summary": {
+    "available": 0,
+    "total": 13
+  },
+  "security": {
+    "uploads_allowed": false,
+    "agent_execution_allowed": false
+  }
+}

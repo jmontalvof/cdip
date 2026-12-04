@@ -20,6 +20,8 @@ services:
       CDIP_M01_REGISTRATION_INTERVAL_S: "15"
       # Background refresh of M00 state (readiness and events do not depend on an open browser).
       CDIP_M01_CORE_POLL_INTERVAL_S: "10"
+      # End-user portal (M02) as opened from the operator's browser through the SSH tunnel (link only).
+      CDIP_M01_ASSISTANT_PORTAL_URL: http://localhost:17002
       CDIP_M01_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
       CDIP_M01_RESOURCES_FROM_CGROUP: "true"
       CDIP_M01_LOG_LEVEL: INFO

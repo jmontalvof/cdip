@@ -22,6 +22,7 @@ from . import MODULE_ID
 from .config import DashboardSettings
 from .core_client import CoreClient, CoreRejected, CoreUnavailable
 from .events import EventLog
+from .i18n_es import label, m00_text
 from .overview import now_iso
 
 log = logging.getLogger("cdip.dashboard")
@@ -39,8 +40,8 @@ class Registrar:
         self.client = client
         self.events = events
         self.state: dict[str, Any] = {"status": "pending" if settings.self_register else "disabled",
-                                      "detail": "auto-registro pendiente" if settings.self_register
-                                      else "auto-registro deshabilitado (sin token)", "checked_at": None}
+                                      "detail": "autorregistro pendiente" if settings.self_register
+                                      else "autorregistro deshabilitado (sin token)", "checked_at": None}
 
     def status(self) -> dict[str, Any]:
         return dict(self.state)
@@ -50,7 +51,7 @@ class Registrar:
         self.state = {"status": status, "detail": detail[:500], "checked_at": now_iso()}
         if changed:
             severity = {"registered": "info", "rejected": "warning", "core_unreachable": "warning"}.get(status, "info")
-            self.events.add("dashboard.registration", MODULE_ID, severity, f"registro en M00: {status} — {detail[:200]}", "M01")
+            self.events.add("dashboard.registration", MODULE_ID, severity, f"Registro del panel en el núcleo: {label('registration', status).lower()} — {detail[:200]}", "M01")
 
     async def ensure_registered(self) -> None:
         if not self.settings.self_register:
@@ -58,7 +59,7 @@ class Registrar:
         try:
             existing = await self.client.get(f"/api/v1/modules/{MODULE_ID}")
             if existing is not None:
-                self._set("registered", f"estado en M00: {existing['state']}")
+                self._set("registered", f"ciclo de vida en el núcleo: {label('lifecycle', existing['state']).lower()}")
                 return
             manifest = load_manifest(self.settings)
             minimal = copy.deepcopy(manifest)
@@ -70,11 +71,11 @@ class Registrar:
             await self.client.post("/api/v1/modules/register", manifest)
             await self.client.post(f"/api/v1/modules/{MODULE_ID}/lifecycle",
                                    {"target_state": "starting", "reason": "cdip-m01 self-registration"})
-            self._set("registered", "registrado en M00 y en estado starting")
+            self._set("registered", "registrado en el núcleo; ciclo de vida: arrancando")
         except CoreRejected as exc:
-            self._set("rejected", exc.detail)
+            self._set("rejected", f"rechazado por el núcleo: {m00_text(exc.detail)}")
         except CoreUnavailable as exc:
-            self._set("core_unreachable", str(exc))
+            self._set("core_unreachable", f"error de comunicación ({exc})")
 
     async def run_forever(self) -> None:
         while True:

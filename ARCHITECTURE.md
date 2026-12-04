@@ -16,7 +16,7 @@
 7. **Honestidad operativa.** Un módulo planificado nunca aparece como operativo: solo puede registrarse
    si el catálogo lo marca como `implemented`.
 
-## 2. Vista de componentes (fase 0)
+## 2. Vista de componentes (fase 2)
 
 ```
                     ┌────────────────────────────── cdip-net (bridge) ─────────────────────────────┐
@@ -34,7 +34,12 @@
                     │   ├─ Backend FastAPI (solo GET) ──HTTP v1 + contratos──▶ cdip-core            │
                     │   ├─ Frontend React/TS (mismo origen, CSP estricta)                           │
                     │   └─ Auto-registro en M00 (secreto Docker) · sondeado por M00                 │
-                    │  (M02–M16: no desplegados; NOT_IMPLEMENTED)                                    │
+                    │                                                                               │
+                    │  cdip-m02 (M02 Asistente cognitivo · portal del usuario) 127.0.0.1:17002      │
+                    │   ├─ Backend FastAPI (solo GET) ──HTTP v1 + contratos──▶ cdip-core            │
+                    │   ├─ Frontend React/TS es-ES (sin catálogo ni componentes internos)           │
+                    │   └─ Disponibilidad real de 13 funciones (assistant.portal-status@1.0.0)      │
+                    │  (M03–M16: no desplegados; «No implementado»)                                  │
                     └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -83,6 +88,7 @@ docs/modules/MNN_<SLUG>.md
 | ADR-015 | Grafo SVG propio en lugar de una librería de grafos | 17 nodos fijos; menos dependencias y superficie | Cytoscape.js, D3 |
 | ADR-016 | Compose por módulo incluido desde el raíz (`include:`) | Despliegue independiente con un único proyecto `cdip` | Un fichero monolítico |
 | ADR-017 | Separar el Dashboard administrativo (M01) del futuro portal del usuario final ([USER_PORTAL_SEPARATION.md](docs/architecture/USER_PORTAL_SEPARATION.md)) | Audiencias, datos y roles IAM distintos; el Dashboard nunca recibe contenido documental | Un único frontend para administradores y usuarios |
+| ADR-018 | Idioma oficial de la interfaz: **español de España (es-ES)**, sin selector de idioma. i18n centralizada dentro de cada frontend (sin dependencias entre módulos). Se conservan en su forma original los identificadores, contenedores, rutas API, contratos, ficheros, estados técnicos y estructuras de datos. Nombre oficial: Cognitive Document Intelligence Platform (CDIP) | Decisión del responsable del proyecto (2026-12-03) | Interfaz multilingüe o en inglés |
 | ADR-013 | Puertos `127.0.0.1:17000-17099` y recursos `cdip-*` | Coexistencia segura con ARIS (19xxx), CDR (18xxx) y demás | Puertos públicos |
 
 ## 5. Dependencias
@@ -149,5 +155,5 @@ en `docs/architecture/TECHNOLOGY_EVALUATION.md`. No se instaló ninguna en la fa
 | DP-010 | Modelos LLM y licencias de pesos | Lista aprobada de modelos con licencia compatible con uso comercial | M11 |
 | DP-012 | Métricas de recursos de la plataforma | Fuente autorizada vía M12 (OTel/cAdvisor propio); M01 no accede a `docker.sock` | M01 (indicador de recursos de la plataforma), M12 |
 | DP-013 | Herramienta de baseline con varias CR por re-firma | Permitir firmar varias CR interdependientes en un solo paso (requiere CR sobre M00) | Gobierno del cambio |
-| DP-014 | Ubicación del portal del usuario final | Opción A: frontend de M02 como BFF del usuario (sin CR del catálogo); alternativas en `docs/architecture/USER_PORTAL_SEPARATION.md` | Portal del usuario final (M02 y siguientes) |
+| DP-014 | Ubicación del portal del usuario final | **Aprobada (2026-12-03): opción A**, el portal es el frontend de M02 (BFF del usuario final) | M02 |
 | DP-011 | Protección de rama en GitHub | Activar branch protection en `main` y `develop` (requiere permisos de administrador) | Gobierno del cambio |

@@ -6,6 +6,7 @@ name: cdip
 # Independent per-module Compose files.
 include:
   - modules/m01_dashboard/compose.yaml
+  - modules/m02_cognitive_assistant/compose.yaml
 
 services:
   cdip-core:

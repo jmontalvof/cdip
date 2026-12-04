@@ -4,6 +4,7 @@ import { ModuleGraph } from "./components/ModuleGraph";
 import { ModuleDetail } from "./components/ModuleDetail";
 import { AssistantDrawer, EventsPanel, IndicatorCards, Sidebar, StatusPanel, TopBar } from "./components/Panels";
 import { clampRefresh, normalizeTheme, routeFromHash, type ThemeId } from "./logic";
+import { t } from "./i18n";
 import type { DashboardEvent, Overview } from "./types";
 
 const store = {
@@ -24,6 +25,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [portalUrl, setPortalUrl] = useState<string | null>(null);
   const inFlight = useRef(false);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; store.set("cdip.theme", theme); }, [theme]);
@@ -35,6 +37,8 @@ export function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useEffect(() => { api.config().then((c) => setPortalUrl(c.assistant_portal_url ?? null)).catch(() => setPortalUrl(null)); }, []);
 
   const load = useCallback(async () => {
     if (inFlight.current) return;
@@ -76,10 +80,10 @@ export function App() {
       <main className="content">
         {error && (
           <div className="banner error" data-testid="stale-banner">
-            No se pudo actualizar ({error}). {overview ? "Se muestra la última información real recibida." : ""}
+            {t("app.stale", { error })} {overview ? t("app.staleKept") : ""}
           </div>
         )}
-        {!overview && !error && <div className="banner" data-testid="loading">Cargando datos reales de M00…</div>}
+        {!overview && !error && <div className="banner" data-testid="loading">{t("app.loading")}</div>}
         {overview && route.view === "dashboard" && (
           <>
             <IndicatorCards indicators={overview.indicators} />
@@ -94,7 +98,9 @@ export function App() {
         )}
       </main>
       <EventsPanel events={events} modules={overview?.modules ?? []} open={eventsOpen} onToggle={() => setEventsOpen((o) => !o)} />
-      <AssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} safetyMode={overview?.safety?.mode ?? null} />
+      <AssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} safetyMode={overview?.safety?.mode ?? null}
+                      assistantStatus={overview?.modules.find((m) => m.id === "M02")?.visual_status ?? null}
+                      portalUrl={portalUrl} />
     </div>
   );
 }

@@ -88,7 +88,7 @@ def test_indicators_never_invent_values(page: Page):
             expect(value).to_be_visible()
         else:
             expect(value).to_have_count(0)
-            expect(card).to_contain_text(ind["status"])
+            expect(card).to_contain_text(ES_INDICATOR[ind["status"]])  # CR-0003: Spanish label; data-status unchanged
     keys = {i["key"] for i in ov["indicators"]}
     assert {"documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total", "active_agents",
             "guardrails", "harness", "ai_evals", "services_status"} <= keys
@@ -116,7 +116,7 @@ def test_sidebar_navigation_and_module_detail(page: Page):
     target = ov["modules"][5]  # M05: planned; UNKNOWN when M00 is unreachable
     page.get_by_test_id(f"nav-{target['id']}").click()
     expect(page.get_by_test_id("module-detail")).to_have_attribute("data-module", target["id"])
-    expected = {"NOT_IMPLEMENTED": "NOT_IMPLEMENTED", "UNKNOWN": "Sin datos"}[target["visual_status"]]
+    expected = {"NOT_IMPLEMENTED": "No implementado", "UNKNOWN": "Sin datos"}[target["visual_status"]]
     expect(page.get_by_test_id("detail-status")).to_have_text(expected)
     if target["visual_status"] == "NOT_IMPLEMENTED":
         expect(page.get_by_test_id("not-implemented-note")).to_be_visible()
@@ -213,12 +213,82 @@ def test_events_panel_and_module_table(page: Page):
 def test_assistant_is_prepared_but_not_implemented(page: Page):
     page.get_by_test_id("assistant-open").click()
     drawer = page.get_by_test_id("assistant-drawer")
-    expect(drawer).to_contain_text("NOT_IMPLEMENTED")
+    m02 = next(m for m in api(page, "/api/v1/overview")["modules"] if m["id"] == "M02")
+    expect(page.get_by_test_id("assistant-status")).to_have_attribute("data-status", m02["visual_status"])
+    expect(page.get_by_test_id("assistant-status")).to_contain_text(ES_STATUS[m02["visual_status"]])
+    link = page.get_by_test_id("assistant-portal-link")
+    if m02["visual_status"] == "HEALTHY":  # CR-0003 part B: link only (no embedding, no proxy)
+        expect(link).to_have_attribute("href", "http://localhost:17002")
+        expect(link).to_have_attribute("target", "_blank")
+        expect(link).to_have_attribute("rel", "noopener noreferrer")
+    else:
+        expect(link).to_have_count(0)
+    assert drawer.locator("iframe").count() == 0
     assert drawer.locator("input, textarea, form, [type=file]").count() == 0
     shot(page, "assistant-drawer", full=False)
     page.get_by_test_id("assistant-close").click()
     expect(drawer).to_have_count(0)
 
+
+# ---------------------------------------------------------------- CR-0003: visible text in Spanish (es-ES)
+ES_STATUS = {"HEALTHY": "Operativo", "PROCESSING": "En procesamiento", "DEGRADED": "Degradado", "ERROR": "Error",
+             "NOT_IMPLEMENTED": "No implementado", "UNKNOWN": "Sin datos"}
+ES_INDICATOR = {"NOT_IMPLEMENTED": "No implementado", "UNAVAILABLE": "No disponible"}
+ENGLISH = re.compile(r"\b(Core|Dashboard|Assistant|Repository|Engine|Harness|Guardrails|Gateway|Observability|Evals|"
+                     r"Viewer|Reports|HEALTHY|NOT_IMPLEMENTED|UNAVAILABLE|FAIL_CLOSED|running|starting|registered|"
+                     r"planned|implemented|healthy|deny|untrusted|health ok|registered via)\b")
+
+
+def visible_english(page: Page) -> list[str]:
+    text = page.locator("body").inner_text().replace("Cognitive Document Intelligence Platform", "")
+    return sorted({m.group(0) for m in ENGLISH.finditer(text)})
+
+
+def test_visible_text_is_spanish_with_real_data(page: Page):
+    expect(page.locator("html")).to_have_attribute("lang", "es-ES")
+    page.get_by_test_id("events-toggle").click()
+    expect(page.get_by_test_id("events-panel")).to_have_attribute("data-open", "true")
+    assert visible_english(page) == []
+    if api(page, "/api/v1/overview")["core"]["reachable"]:
+        for mid in ("M00", "M01"):
+            page.get_by_test_id(f"nav-{mid}").click()
+            expect(page.get_by_test_id("module-detail")).to_have_attribute("data-module", mid)
+            expect(page.get_by_test_id("lifecycle-history").locator("li").first).to_be_visible(timeout=10000)
+            assert visible_english(page) == [], mid
+            shot(page, f"detail-{mid}-es")
+    page.get_by_test_id("nav-dashboard").click()
+    page.get_by_test_id("events-toggle").click()
+
+
+
+# ---------------------------------------------------------------- responsive layout (no clipped or off-screen text)
+LAYOUT_JS = """() => {
+  const de = document.documentElement, out = {hscroll: de.scrollWidth > de.clientWidth + 1, clipped: [], offscreen: []};
+  for (const el of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || !r.width || !r.height || el.closest('.sr-only')) continue;
+    if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (el.tagName !== 'TEXTAREA' && cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.clipped.push(el.textContent.trim());
+    if (r.right > de.clientWidth + 1) out.offscreen.push(el.textContent.trim());
+  }
+  return out; }"""
+VIEWPORTS = [(1920, 1080), (1440, 900), (1280, 800), (1024, 768), (768, 1024), (390, 844)]
+
+
+@pytest.mark.parametrize("width,height", VIEWPORTS)
+def test_layout_adapts_without_clipped_text(browser, width, height):
+    ctx = browser.new_context(viewport={"width": width, "height": height})
+    pg = ctx.new_page()
+    pg.goto(BASE + "/#/")
+    expect(pg.get_by_test_id("app")).to_be_visible(timeout=15000)
+    pg.wait_for_timeout(2000)
+    result = pg.evaluate(LAYOUT_JS)
+    if width in (1440, 1024, 390):
+        pg.screenshot(path=str(OUT / f"{PHASE}-dashboard-{width}x{height}.png"))
+    ctx.close()
+    assert result["hscroll"] is False, (width, height)
+    assert result["clipped"] == [], (width, height, result["clipped"])
+    assert result["offscreen"] == [], (width, height, result["offscreen"])
 
 # ---------------------------------------------------------------- phase-specific real states
 @pytest.mark.skipif(PHASE != "planned", reason="phase planned only")
@@ -227,7 +297,8 @@ def test_phase_planned(page: Page):
     assert ov["core"]["reachable"] and ov["registration"]["status"] == "rejected"
     expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "HEALTHY")
     expect(page.locator('[data-node="M01"]')).to_have_attribute("data-status", "NOT_IMPLEMENTED")
-    expect(page.get_by_test_id("safety-mode")).to_have_text("FAIL_CLOSED")
+    expect(page.get_by_test_id("safety-mode")).to_have_text("Bloqueo preventivo")
+    expect(page.get_by_test_id("safety-mode")).to_have_attribute("data-value", "fail_closed")
 
 
 @pytest.mark.skipif(PHASE != "registered", reason="phase registered only")
@@ -236,10 +307,14 @@ def test_phase_registered(page: Page):
     assert ov["registration"]["status"] == "registered"
     expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "HEALTHY")
     expect(page.locator('[data-node="M01"]')).to_have_attribute("data-status", "HEALTHY", timeout=20000)
-    for i in range(2, 17):
-        expect(page.locator(f'[data-node="M{i:02d}"]')).to_have_attribute("data-status", "NOT_IMPLEMENTED")
-    expect(page.get_by_test_id("safety-mode")).to_have_text("FAIL_CLOSED")
-    expect(page.get_by_test_id("registration-status")).to_have_text("registered")
+    # Derived from the real catalog (CR-0004 activated M02): planned -> NOT_IMPLEMENTED, implemented -> HEALTHY.
+    for m in ov["modules"][2:]:
+        expected = "NOT_IMPLEMENTED" if m["catalog_status"] == "planned" else "HEALTHY"
+        expect(page.locator(f'[data-node="{m["id"]}"]')).to_have_attribute("data-status", expected, timeout=20000)
+    expect(page.get_by_test_id("safety-mode")).to_have_text("Bloqueo preventivo")
+    expect(page.get_by_test_id("safety-mode")).to_have_attribute("data-value", "fail_closed")
+    expect(page.get_by_test_id("registration-status")).to_have_text("Registrado")
+    expect(page.get_by_test_id("registration-status")).to_have_attribute("data-value", "registered")
     shot(page, "dashboard-registered")
 
 
@@ -250,7 +325,7 @@ def test_phase_outage(page: Page):
     expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "ERROR", timeout=15000)
     for i in range(1, 17):
         expect(page.locator(f'[data-node="M{i:02d}"]')).to_have_attribute("data-status", "UNKNOWN")
-    expect(page.get_by_test_id("core-link")).to_contain_text("M00 no disponible")
+    expect(page.get_by_test_id("core-link")).to_contain_text("Núcleo no disponible")
     for key in ("guardrails", "harness", "services_status"):
         expect(page.get_by_test_id(f"indicator-{key}")).to_have_attribute("data-status", "UNAVAILABLE")
     assert page.request.get(BASE + "/health/live").status == 200

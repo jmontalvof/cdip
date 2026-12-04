@@ -19,7 +19,7 @@ def project() -> dict:
 
 
 def test_expected_services_only(project):
-    assert sorted(project["services"]) == ["cdip-core", "cdip-m01"]
+    assert sorted(project["services"]) == ["cdip-core", "cdip-m01", "cdip-m02"]  # M02 added by CR-0004
     assert project["name"] == "cdip"
 
 
@@ -42,7 +42,7 @@ def test_every_service_is_hardened_and_cdip_owned(project):
 
 def test_ports_assigned_and_unique(project):
     published = {name: [int(p["published"]) for p in svc.get("ports", [])] for name, svc in project["services"].items()}
-    assert published == {"cdip-core": [17000], "cdip-m01": [17001]}
+    assert published == {"cdip-core": [17000], "cdip-m01": [17001], "cdip-m02": [17002]}
 
 
 def test_networks_are_cdip_only(project):
@@ -62,3 +62,10 @@ def test_secrets_come_from_ignored_local_files(project):
 
 def test_m01_does_not_depend_on_core_startup(project):
     assert "depends_on" not in project["services"]["cdip-m01"], "M01 must start even if M00 is down"
+
+
+def test_m02_is_independent_of_core_and_dashboard(project):
+    svc = project["services"]["cdip-m02"]
+    assert "depends_on" not in svc, "M02 must start even if M00 or M01 are down"
+    assert svc["environment"]["CDIP_M02_CORE_URL"] == "http://cdip-core:8000"
+    assert not any("m01" in str(v).lower() for v in svc["environment"].values()), "M02 must not reference M01"

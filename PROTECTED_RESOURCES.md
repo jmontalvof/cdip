@@ -29,9 +29,9 @@ Totales en la referencia: **86 contenedores, 40 redes y 70 volúmenes ajenos.**
 | Tipo | Valor |
 |---|---|
 | Proyecto Compose | `cdip` |
-| Contenedores, redes y volúmenes | prefijo `cdip-` (fase 1: `cdip-core`, `cdip-m01`, `cdip-net`; efímeros de prueba `cdip-m01-npm`, `cdip-m01-e2e-*`) |
-| Imágenes | `cdip-core:0.1.0`, `cdip-m01:0.1.0`, `cdip-m01-e2e:0.1.0` (pruebas); imágenes base descargadas: `node:24-slim` (ya existía), `mcr.microsoft.com/playwright/python:v1.65.3-noble`. Las imágenes Playwright `v1.49.1` y `<none>` preexistentes son ajenas y no se tocan |
-| Puertos host | `127.0.0.1:17000–17099` (en uso: 17000 M00, 17001 M01) |
+| Contenedores, redes y volúmenes | prefijo `cdip-` (fase 2: `cdip-core`, `cdip-m01`, `cdip-m02`, `cdip-net`; efímeros de prueba `cdip-m01-e2e-*`, `cdip-m02-e2e-*`) |
+| Imágenes | `cdip-core:0.1.0`, `cdip-m01:0.1.0`, `cdip-m02:0.1.0`, `cdip-m01-e2e:0.1.0` y `cdip-m02-e2e:0.1.0` (pruebas, comparten capas con la imagen base Playwright); imágenes base descargadas: `node:24-slim` (ya existía), `mcr.microsoft.com/playwright/python:v1.65.3-noble`. Las imágenes Playwright `v1.49.1` y `<none>` preexistentes son ajenas y no se tocan |
+| Puertos host | `127.0.0.1:17000–17099` (en uso: 17000 M00, 17001 M01, 17002 M02) |
 | Directorio | `/opt/cdip` |
 
 ## Controles

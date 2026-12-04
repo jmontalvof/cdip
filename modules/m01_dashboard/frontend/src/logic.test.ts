@@ -40,7 +40,7 @@ describe("status presentation", () => {
     expect(STATUS_META.DEGRADED.cssVar).toBe("--st-yellow");
     expect(STATUS_META.ERROR.cssVar).toBe("--st-red");
     expect(STATUS_META.NOT_IMPLEMENTED.cssVar).toBe("--st-grey");
-    expect(STATUS_META.NOT_IMPLEMENTED.label).toBe("NOT_IMPLEMENTED");
+    expect(STATUS_META.NOT_IMPLEMENTED.label).toBe("No implementado");
     expect(STATUS_ORDER).toHaveLength(6);
   });
 });

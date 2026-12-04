@@ -1,0 +1,36 @@
+# M02 — Cognitive Assistant: end-user portal (contract: core.module-manifest@1.0.0). DP-014 option A, CR-0004.
+manifest_version: 1
+id: M02
+slug: cognitive-assistant
+name: Cognitive Assistant
+version: 0.1.0
+description: >-
+  End-user portal of CDIP (Spanish, es-ES). Shows the assistant, documents, search, research and reports
+  functions and their real availability, computed only from M00 data. Never simulates a function whose
+  service is not implemented; never exposes the module catalogue or internal components to the end user.
+criticality: high
+package: cdip_assistant
+runtime:
+  service: cdip-m02
+  base_url: http://cdip-m02:8000
+  liveness_path: /health/live
+  readiness_path: /health/ready
+  metrics_path: /metrics
+data:
+  # No persistent data in this phase (no conversations or documents exist until their services exist).
+  owns_schemas: []
+  owns_buckets: []
+contracts:
+  provides:
+    - {name: assistant.portal-status, version: 1.0.0, path: contracts/assistant/v1/portal-status.schema.json}
+  consumes:
+    - core.health-report@^1.0
+    - core.module-manifest@^1.0
+    - core.lifecycle-command@^1.0
+    - core.execution-context@^1.0
+capabilities:
+  - assistant.portal
+  - assistant.availability
+events:
+  publishes: []
+  subscribes: []

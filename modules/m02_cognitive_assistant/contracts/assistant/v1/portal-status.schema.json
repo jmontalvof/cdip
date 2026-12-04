@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/assistant.portal-status/1.0.0",
+  "title": "Assistant Portal Status",
+  "description": "Real availability of the 13 end-user portal functions. Contains no module IDs, service names or internal components: only feature keys, a status and a generic reason.",
+  "x-cdip-contract": {
+    "name": "assistant.portal-status",
+    "version": "1.0.0",
+    "owner": "M02",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["platform", "generated_at", "correlation_id", "availability_checked", "features", "summary", "security"],
+  "properties": {
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "acronym"],
+      "properties": {
+        "name": {"const": "Cognitive Document Intelligence Platform"},
+        "acronym": {"const": "CDIP"}
+      }
+    },
+    "generated_at": {"type": "string", "format": "date-time"},
+    "correlation_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"},
+    "availability_checked": {"type": "boolean", "description": "false when the platform could not be queried; then every feature is UNKNOWN."},
+    "features": {
+      "type": "array",
+      "minItems": 13,
+      "maxItems": 13,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/feature"}
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "total"],
+      "properties": {
+        "available": {"type": "integer", "minimum": 0, "maximum": 13},
+        "total": {"const": 13}
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uploads_allowed", "agent_execution_allowed"],
+      "properties": {
+        "uploads_allowed": {"type": "boolean"},
+        "agent_execution_allowed": {"type": "boolean"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"availability_checked": {"const": false}}},
+      "then": {"properties": {"features": {"items": {"properties": {"status": {"const": "UNKNOWN"}}}}}}
+    }
+  ],
+  "$defs": {
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "status", "available", "reason"],
+      "properties": {
+        "key": {
+          "enum": ["new_conversation", "conversation_history", "query", "attach_pdf", "my_documents", "document_library",
+                   "document_viewer", "processing_progress", "search", "compare_documents", "research", "references", "my_reports"]
+        },
+        "status": {"enum": ["AVAILABLE", "NOT_AVAILABLE", "UNKNOWN"]},
+        "available": {"type": "boolean"},
+        "reason": {"enum": ["service_pending", "security_restricted", "integration_pending", "platform_unreachable", null]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "AVAILABLE"}}},
+          "then": {"properties": {"available": {"const": true}, "reason": {"const": null}}},
+          "else": {"properties": {"available": {"const": false}, "reason": {"type": "string"}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "UNKNOWN"}}},
+          "then": {"properties": {"reason": {"const": "platform_unreachable"}}}
+        }
+      ]
+    }
+  }
+}

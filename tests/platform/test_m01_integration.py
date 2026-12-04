@@ -112,7 +112,12 @@ def test_m01_registers_in_real_m00_and_becomes_healthy(tmp_path, static_dir):
         assert list(Draft202012Validator(OVERVIEW_SCHEMA).iter_errors(ov)) == []
         status = {m["id"]: m["visual_status"] for m in ov["modules"]}
         assert status["M00"] == "HEALTHY" and status["M01"] == "HEALTHY"
-        assert {status[f"M{i:02d}"] for i in range(2, 17)} == {"NOT_IMPLEMENTED"}
+        # Expected state derived from the REAL catalog (CR-0004 activates M02): planned -> NOT_IMPLEMENTED;
+        # implemented but not running in this test -> DEGRADED ("implementado pero no registrado"). Never HEALTHY.
+        catalog = {m["id"]: m["status"] for m in yaml.safe_load((CORE_DIR / "config/module_catalog.yaml").read_text())["modules"]}
+        for i in range(2, 17):
+            mid = f"M{i:02d}"
+            assert status[mid] == ("NOT_IMPLEMENTED" if catalog[mid] == "planned" else "DEGRADED"), mid
         assert httpx.get(f"{core.url}/api/v1/modules/M01").json()["state"] == "running"
         assert ov["registration"]["status"] == "registered"
         assert httpx.get(f"{core.url}/api/v1/integration/safety").json()["mode"] == "fail_closed"

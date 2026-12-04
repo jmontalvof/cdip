@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { STATUS_META, formatTime } from "../logic";
+import { STATUS_META } from "../logic";
+import { formatDateTime, label, m00Text, moduleName, t } from "../i18n";
 import type { ModuleDetailResponse, ModuleView } from "../types";
 
 export function ModuleDetail({ module, tick, onBack }: { module: ModuleView; tick: number; onBack: () => void }) {
@@ -19,33 +20,33 @@ export function ModuleDetail({ module, tick, onBack }: { module: ModuleView; tic
     <section className="card module-detail" data-testid="module-detail" data-module={module.id}>
       <div className="card-head">
         <div>
-          <h2>{module.id} · {module.name}</h2>
-          <p className="muted">Catálogo: {module.catalog_status} · {module.registered ? "registrado en M00" : "no registrado en M00"}</p>
+          <h2>{module.id} · {moduleName(module.id, module.name)}</h2>
+          <p className="muted">{t("detail.catalog", { status: label("catalog_status", module.catalog_status), registered: module.registered ? t("detail.registered") : t("detail.notRegistered") })}</p>
         </div>
-        <button type="button" onClick={onBack} data-testid="back-dashboard">← Panel principal</button>
+        <button type="button" onClick={onBack} data-testid="back-dashboard">{t("detail.back")}</button>
       </div>
       <div className="detail-status">
         <span className={`badge big st-${module.visual_status.toLowerCase()}`} data-testid="detail-status">{STATUS_META[module.visual_status].label}</span>
         <span className="muted">{module.detail}</span>
       </div>
       {module.visual_status === "NOT_IMPLEMENTED" && (
-        <p data-testid="not-implemented-note">Módulo pendiente de implementación. No se muestran métricas ni estados operativos porque no existen.</p>
+        <p data-testid="not-implemented-note">{t("detail.notImplementedNote")}</p>
       )}
-      {error && <p className="error-text">No se pudo obtener el detalle: {error}</p>}
+      {error && <p className="error-text">{t("detail.error", { error })}</p>}
       {reg && (
         <>
           <div className="kv">
-            <span>Versión</span><b>{reg.version}</b>
-            <span>Criticidad</span><b>{reg.criticality}</b>
-            <span>Capacidades</span><b>{reg.capabilities.join(", ") || "—"}</b>
-            <span>Incidencias</span><b>{reg.issues.length ? reg.issues.join("; ") : "ninguna"}</b>
-            <span>Salud</span><b>{reg.health ? `${reg.health.status} (${reg.health.detail})` : "no sondeado"}</b>
-            <span>Registrado</span><b>{formatTime(reg.registered_at)}</b>
+            <span>{t("detail.version")}</span><b>{reg.version}</b>
+            <span>{t("detail.criticality")}</span><b title={reg.criticality}>{label("criticality", reg.criticality)}</b>
+            <span>{t("detail.capabilities")}</span><b title={reg.capabilities.join(", ")}>{reg.capabilities.map((c) => label("capability", c)).join(", ") || "—"}</b>
+            <span>{t("detail.issues")}</span><b>{reg.issues.length ? reg.issues.map(m00Text).join("; ") : t("common.none")}</b>
+            <span>{t("detail.health")}</span><b title={reg.health ? `${reg.health.status} (${reg.health.detail})` : ""}>{reg.health ? `${label("health", reg.health.status)} (${m00Text(reg.health.detail)})` : t("detail.notProbed")}</b>
+            <span>{t("detail.registeredAt")}</span><b>{formatDateTime(reg.registered_at)}</b>
           </div>
-          <h3>Historial de ciclo de vida (M00)</h3>
+          <h3>{t("detail.history")}</h3>
           <ol className="history" data-testid="lifecycle-history">
             {reg.history.map((h, i) => (
-              <li key={`${h.at}-${i}`}><span className="event-time">{formatTime(h.at)}</span> {h.from} → <b>{h.to}</b> <span className="muted">{h.reason}</span></li>
+              <li key={`${h.at}-${i}`} data-from={h.from} data-to={h.to}><span className="event-time">{formatDateTime(h.at)}</span> {label("lifecycle", h.from)} → <b>{label("lifecycle", h.to)}</b> <span className="muted" title={h.reason}>{m00Text(h.reason)}</span></li>
             ))}
           </ol>
         </>

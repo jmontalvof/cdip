@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 import warnings
 from pathlib import Path
@@ -233,7 +234,8 @@ def test_security_headers_and_no_cache(static_dir):
     assert api.headers["Cache-Control"] == "no-store"
     cfg = api.json()
     assert cfg["refresh"] == {"min_s": 1, "max_s": 10, "default_s": 5}
-    assert cfg["capabilities"] == {"document_upload": False, "agent_execution": False, "assistant": "NOT_IMPLEMENTED"}
+    assert cfg["capabilities"] == {"document_upload": False, "agent_execution": False}
+    assert cfg["assistant_portal_url"] == "http://localhost:17002"  # CR-0003 part B: link only, loopback
 
 
 def test_static_serving_blocks_traversal(static_dir):
@@ -362,3 +364,65 @@ def test_core_poll_can_be_disabled_and_is_bounded():
         DashboardSettings(core_poll_interval_s=-1)
     with pytest.raises(ValueError):
         DashboardSettings(core_poll_interval_s=301)
+
+
+# ---------------------------------------------------------------- CR-0003: Spanish (es-ES) presentation texts
+ENGLISH_TECH = re.compile(r"\b(running|starting|registered|discovered|planned|implemented|HEALTHY|NOT_IMPLEMENTED|"
+                          r"UNKNOWN|DEGRADED|health ok|registered via|core bootstrap|Observability)\b")
+
+
+def test_event_messages_are_spanish_and_keep_technical_types(static_dir):
+    fake = FakeCore()
+    with make_client(fake, static_dir) as c:
+        c.get("/api/v1/overview")
+        fake.up = False
+        c.get("/api/v1/overview")
+        fake.up = True
+        c.get("/api/v1/overview")
+        events = c.get("/api/v1/events?limit=200").json()["events"]
+    assert all(validate("event", e) == [] for e in events)
+    types = {e["type"] for e in events}
+    assert {"module.lifecycle", "module.status_changed", "core.unreachable", "core.reachable"} <= types  # unchanged
+    leaks = [e["message"] for e in events if ENGLISH_TECH.search(e["message"])]
+    assert leaks == []
+    messages = " | ".join(e["message"] for e in events)
+    assert "Núcleo (M00): Descubierto → Registrado" in messages or "Núcleo (M00): Registrado → Arrancando" in messages
+    assert "No implementado → Sin datos" in messages
+    assert "El núcleo (M00) no está accesible" in messages and "vuelve a estar accesible" in messages
+
+
+def test_overview_texts_are_spanish_but_technical_values_unchanged(static_dir):
+    with make_client(FakeCore(), static_dir) as c:
+        ov = c.get("/api/v1/overview").json()
+    assert validate("overview", ov) == []
+    inds = {i["key"]: i for i in ov["indicators"]}
+    assert inds["ai_evals"]["label"] == "Evaluación de IA"
+    assert inds["ai_evals"]["detail"] == "Evaluación de IA (M13): no implementado"
+    assert inds["ai_evals"]["status"] == "NOT_IMPLEMENTED"           # contract value unchanged
+    assert inds["guardrails"]["value"] == "FAIL_CLOSED"              # contract value unchanged (UI translates it)
+    assert "Motor de salvaguardas (M10)" in inds["guardrails"]["detail"]
+    assert "Monitorización y observabilidad (M12)" in ov["resources"]["platform"]["detail"]
+    for m in ov["modules"]:
+        assert not ENGLISH_TECH.search(m["detail"]), m["detail"]
+    assert {m["visual_status"] for m in ov["modules"]} <= {"HEALTHY", "NOT_IMPLEMENTED", "DEGRADED", "PROCESSING"}
+
+
+def test_backend_and_frontend_share_one_dictionary():
+    from cdip_dashboard import i18n_es
+
+    assert i18n_es.DICTIONARY_PATH == MODULE_DIR / "i18n" / "es-ES.json"
+    source = (MODULE_DIR / "frontend/src/i18n/index.ts").read_text(encoding="utf-8")
+    assert 'from "../../../i18n/es-ES.json"' in source
+    d = i18n_es.dictionary()
+    assert d["locale"] == "es-ES" and sorted(d["modules"]) == [f"M{i:02d}" for i in range(17)]
+    assert i18n_es.m00_text("timeout after 2.0s") == "tiempo de espera agotado (2.0 s)"
+    assert i18n_es.m00_text("unexpected text") == "«unexpected text»"
+    assert i18n_es.label("lifecycle", "brand_new") == "brand_new"  # unknown values are never hidden
+
+
+def test_assistant_portal_url_is_loopback_only():
+    assert DashboardSettings(assistant_portal_url="http://127.0.0.1:17002/").assistant_portal_url == "http://127.0.0.1:17002"
+    for bad in ("http://evil.example.com:17002", "javascript:alert(1)", "http://user:pw@localhost:17002",
+                "http://localhost:17002/x?y=1", "ftp://localhost"):
+        with pytest.raises(ValueError):
+            DashboardSettings(assistant_portal_url=bad)

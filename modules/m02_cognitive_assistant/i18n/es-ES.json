@@ -1,0 +1,120 @@
+{
+  "locale": "es-ES",
+  "platform": {
+    "name": "Cognitive Document Intelligence Platform",
+    "acronym": "CDIP"
+  },
+  "features": {
+    "new_conversation": {
+      "title": "Nueva conversación",
+      "nav": "Nueva conversación",
+      "description": "Inicia una conversación con el asistente para consultar tus documentos en lenguaje natural."
+    },
+    "conversation_history": {
+      "title": "Historial de conversaciones",
+      "nav": "Historial",
+      "description": "Recupera y continúa tus conversaciones anteriores con el asistente."
+    },
+    "query": {
+      "title": "Consulta en lenguaje natural",
+      "nav": "Consulta",
+      "description": "Escribe preguntas en lenguaje natural sobre uno o varios documentos."
+    },
+    "attach_pdf": {
+      "title": "Adjuntar PDF",
+      "nav": "Adjuntar PDF",
+      "description": "Adjunta uno o varios documentos PDF a la conversación."
+    },
+    "my_documents": {
+      "title": "Mis documentos",
+      "nav": "Mis documentos",
+      "description": "Consulta y gestiona los documentos que has incorporado."
+    },
+    "document_library": {
+      "title": "Biblioteca documental",
+      "nav": "Biblioteca documental",
+      "description": "Explora la colección de documentos disponible para tu organización."
+    },
+    "document_viewer": {
+      "title": "Visor de documentos",
+      "nav": "Visor de documentos",
+      "description": "Abre un documento y visualiza la página exacta de cada cita, resaltada."
+    },
+    "processing_progress": {
+      "title": "Progreso de procesamiento",
+      "nav": "Progreso de procesamiento",
+      "description": "Sigue el estado de lectura, extracción e indexación de tus documentos."
+    },
+    "search": {
+      "title": "Buscar información",
+      "nav": "Buscar información",
+      "description": "Busca información por texto o por significado en todos tus documentos."
+    },
+    "compare_documents": {
+      "title": "Comparar documentos",
+      "nav": "Comparar documentos",
+      "description": "Compara dos o más documentos y obtén sus coincidencias y diferencias."
+    },
+    "research": {
+      "title": "Investigar",
+      "nav": "Investigar",
+      "description": "Encarga una investigación en profundidad sobre varios documentos, con fuentes verificables."
+    },
+    "references": {
+      "title": "Referencias y fuentes",
+      "nav": "Referencias y fuentes",
+      "description": "Cada respuesta indicará el documento y la página de los que procede la información."
+    },
+    "my_reports": {
+      "title": "Mis informes",
+      "nav": "Mis informes",
+      "description": "Genera, consulta y exporta tus informes."
+    }
+  },
+  "status": {
+    "AVAILABLE": "Disponible",
+    "NOT_AVAILABLE": "No disponible todavía",
+    "UNKNOWN": "Sin comprobar"
+  },
+  "reason": {
+    "service_pending": "Esta función se activará cuando el servicio que la proporciona esté en funcionamiento.",
+    "security_restricted": "Esta función está desactivada por la política de seguridad vigente.",
+    "integration_pending": "Esta función está en preparación.",
+    "platform_unreachable": "No se ha podido comprobar la disponibilidad en este momento. Inténtalo de nuevo en unos instantes."
+  },
+  "ui": {
+    "app.subtitle": "Asistente cognitivo",
+    "theme.light": "Claro",
+    "theme.dark": "Oscuro",
+    "theme.tech": "Azul tecnológico",
+    "theme.group": "Tema visual",
+    "nav.toggle": "Mostrar u ocultar el menú",
+    "nav.aria": "Navegación del portal",
+    "nav.group.conversations": "Conversaciones",
+    "nav.group.documents": "Documentos",
+    "nav.group.analysis": "Análisis",
+    "nav.group.reports": "Informes",
+    "status.checked": "Disponibilidad comprobada: {time}",
+    "status.checking": "Comprobando disponibilidad…",
+    "status.unreachable": "Disponibilidad sin comprobar",
+    "status.summary": "{available} de {total} funciones disponibles",
+    "banner.title": "Portal en preparación",
+    "banner.text": "Las funciones del asistente se irán activando a medida que estén operativas. No se muestran datos ni respuestas simulados.",
+    "composer.placeholder": "Escribe tu consulta en lenguaje natural…",
+    "composer.label": "Consulta en lenguaje natural",
+    "composer.send": "Enviar",
+    "composer.attach": "Adjuntar PDF",
+    "composer.disabled": "La consulta todavía no está disponible.",
+    "conversation.empty": "Todavía no puedes iniciar conversaciones.",
+    "conversation.hint": "Cuando el asistente esté disponible, aquí verás la conversación y las respuestas con sus fuentes.",
+    "section.unavailable": "Función no disponible todavía",
+    "section.noData": "No se muestran datos porque esta función todavía no está operativa.",
+    "side.aria": "Información de apoyo",
+    "access.restricted": "Acceso restringido",
+    "error.load": "No se ha podido cargar el estado del portal ({error}).",
+    "error.http": "error HTTP {status}",
+    "error.timeout": "tiempo de espera agotado",
+    "error.network": "error de red",
+    "footer.privacy": "Tus documentos y consultas no se envían a servicios externos."
+  }
+}

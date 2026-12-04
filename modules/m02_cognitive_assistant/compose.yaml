@@ -1,0 +1,58 @@
+# M02 Cognitive Assistant (end-user portal) — independent Compose file, included by the root docker-compose.yml.
+# Deploy/restart M02 alone:  docker compose -p cdip up -d --build cdip-m02
+# No depends_on: M02 must start and serve even when M00 or M01 are down (fault isolation).
+# Loopback only (127.0.0.1:17002): remote access through an SSH tunnel until M14 (IAM) exists.
+services:
+  cdip-m02:
+    build:
+      context: ../..
+      dockerfile: modules/m02_cognitive_assistant/Dockerfile
+    image: cdip-m02:0.1.0
+    container_name: cdip-m02
+    hostname: cdip-m02
+    environment:
+      CDIP_M02_ENVIRONMENT: dev
+      CDIP_M02_BIND_HOST: 0.0.0.0
+      CDIP_M02_ALLOW_NON_LOOPBACK_BIND: "true"
+      CDIP_M02_PORT: "8000"
+      CDIP_M02_CORE_URL: http://cdip-core:8000
+      CDIP_M02_PUBLIC_BASE_URL: http://cdip-m02:8000
+      CDIP_M02_SELF_REGISTER: "true"
+      CDIP_M02_REGISTRATION_INTERVAL_S: "15"
+      CDIP_M02_CORE_POLL_INTERVAL_S: "10"
+      CDIP_M02_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
+      CDIP_M02_LOG_LEVEL: INFO
+    secrets:
+      - cdip_registration_token
+    ports:
+      - "127.0.0.1:17002:8000"
+    networks:
+      - cdip-net
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 192M
+          pids: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  cdip-net:
+    name: cdip-net
+    driver: bridge
+
+secrets:
+  cdip_registration_token:
+    file: ../../secrets/cdip_registration_token

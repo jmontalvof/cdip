@@ -103,9 +103,9 @@ def test_public_api_surface_matches_snapshot():
 def test_catalog_has_17_modules_and_only_authorized_implemented():
     catalog = yaml.safe_load((REPO / "modules/m00_core/config/module_catalog.yaml").read_text())
     assert [m["id"] for m in catalog["modules"]] == [f"M{i:02d}" for i in range(17)]
-    assert [m["id"] for m in catalog["modules"] if m["status"] == "implemented"] == ["M00", "M01"]  # CR-0002
+    assert [m["id"] for m in catalog["modules"] if m["status"] == "implemented"] == ["M00", "M01", "M02"]  # CR-0002, CR-0004
     module_dirs = sorted(p.name for p in (REPO / "modules").iterdir() if p.is_dir())
-    assert module_dirs == ["m00_core", "m01_dashboard"], "only authorized modules may exist (CR-0001/CR-0002)"
+    assert module_dirs == ["m00_core", "m01_dashboard", "m02_cognitive_assistant"], "only authorized modules may exist (CR-0001/2/4)"
 
 
 def test_required_documentation_exists():

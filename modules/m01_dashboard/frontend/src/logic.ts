@@ -1,15 +1,18 @@
 // Pure, unit-tested logic: status presentation, refresh clamping, themes, graph layout and viewport.
+import { label, t } from "./i18n";
 import type { VisualStatus } from "./types";
 
 // ---------------------------------------------------------------- status
-export const STATUS_META: Record<VisualStatus, { label: string; cssVar: string; description: string }> = {
-  HEALTHY: { label: "Operativo", cssVar: "--st-green", description: "Operativo y saludable" },
-  PROCESSING: { label: "En procesamiento", cssVar: "--st-blue", description: "Arrancando, registrándose o deteniéndose" },
-  DEGRADED: { label: "Degradado", cssVar: "--st-yellow", description: "Responde con degradación o no registrado" },
-  ERROR: { label: "Error", cssVar: "--st-red", description: "Fallo o sin respuesta" },
-  NOT_IMPLEMENTED: { label: "NOT_IMPLEMENTED", cssVar: "--st-grey", description: "Pendiente de implementación" },
-  UNKNOWN: { label: "Sin datos", cssVar: "--st-grey", description: "M00 no disponible: estado desconocido" },
+// Colours are fixed here; visible texts come from the centralised es-ES dictionary.
+const STATUS_COLOURS: Record<VisualStatus, string> = {
+  HEALTHY: "--st-green", PROCESSING: "--st-blue", DEGRADED: "--st-yellow", ERROR: "--st-red",
+  NOT_IMPLEMENTED: "--st-grey", UNKNOWN: "--st-grey",
 };
+export const STATUS_META = Object.fromEntries(
+  (Object.keys(STATUS_COLOURS) as VisualStatus[]).map((s) => [s, {
+    label: label("visual_status", s), cssVar: STATUS_COLOURS[s], description: label("visual_status_description", s),
+  }]),
+) as Record<VisualStatus, { label: string; cssVar: string; description: string }>;
 export const STATUS_ORDER: VisualStatus[] = ["HEALTHY", "PROCESSING", "DEGRADED", "ERROR", "NOT_IMPLEMENTED", "UNKNOWN"];
 
 // ---------------------------------------------------------------- refresh
@@ -24,9 +27,9 @@ export function clampRefresh(value: unknown, fallback = 5): number {
 
 // ---------------------------------------------------------------- themes
 export const THEMES = [
-  { id: "light", label: "Claro" },
-  { id: "dark", label: "Oscuro" },
-  { id: "tech", label: "Azul tecnológico" },
+  { id: "light", label: t("theme.light") },
+  { id: "dark", label: t("theme.dark") },
+  { id: "tech", label: t("theme.tech") },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]["id"];
 
@@ -73,11 +76,7 @@ export function pan(view: Viewport, dx: number, dy: number): Viewport {
 }
 
 // ---------------------------------------------------------------- misc
-export function formatTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleTimeString("es-ES", { hour12: false });
-}
+export { formatTime } from "./i18n";
 
 export function routeFromHash(hash: string): { view: "dashboard" } | { view: "module"; id: string } {
   const m = /^#\/module\/(M\d{2})$/.exec(hash);

@@ -1,0 +1,97 @@
+{
+  "platform": {
+    "name": "Cognitive Document Intelligence Platform",
+    "acronym": "CDIP"
+  },
+  "generated_at": "2026-12-03T10:00:00Z",
+  "correlation_id": "m02-example-0001",
+  "availability_checked": true,
+  "features": [
+    {
+      "key": "new_conversation",
+      "status": "NOT_AVAILABLE",
+      "available": true,
+      "reason": "service_pending"
+    },
+    {
+      "key": "conversation_history",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "query",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "attach_pdf",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "my_documents",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "document_library",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "document_viewer",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "processing_progress",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "search",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "compare_documents",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "research",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "references",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    },
+    {
+      "key": "my_reports",
+      "status": "NOT_AVAILABLE",
+      "available": false,
+      "reason": "service_pending"
+    }
+  ],
+  "summary": {
+    "available": 0,
+    "total": 13
+  },
+  "security": {
+    "uploads_allowed": false,
+    "agent_execution_allowed": false
+  }
+}

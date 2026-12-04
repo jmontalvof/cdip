@@ -20,6 +20,7 @@ from . import MODULE_ID, PLATFORM_ACRONYM, PLATFORM_NAME
 from .config import REFRESH_MAX_S, REFRESH_MIN_S, DashboardSettings
 from .core_client import CoreClient, CoreUnavailable
 from .events import EventLog
+from .i18n_es import label, m00_text, module_ref
 from .resources import CgroupReader
 
 CATALOG_SIZE = 17
@@ -34,20 +35,24 @@ def visual_status(catalog_status: str, registered: bool, state: str | None, heal
                   core_reachable: bool, is_core: bool = False) -> tuple[str, str]:
     """Map M00 facts to the 5 visual states (+UNKNOWN when M00 is unreachable). Returns (status, detail)."""
     if not core_reachable:
-        return ("ERROR", "M00 no responde") if is_core else ("UNKNOWN", "sin datos: M00 no disponible")
+        return ("ERROR", "el núcleo no responde") if is_core else ("UNKNOWN", "sin datos: el núcleo no está disponible")
     if catalog_status == "planned":
         return "NOT_IMPLEMENTED", "pendiente de implementación"
     if not registered:
-        return "DEGRADED", "implementado en el catálogo pero no registrado en M00"
+        return "DEGRADED", "implementado en el catálogo pero no registrado en el núcleo"
     if state == "failed" or health == "down":
-        return "ERROR", f"estado={state} salud={health}"
+        return "ERROR", _state_detail(state, health)
     if state in ("degraded", "stopped") or health in ("degraded", "unknown"):
-        return "DEGRADED", f"estado={state} salud={health}"
+        return "DEGRADED", _state_detail(state, health)
     if state in PROCESSING_STATES or health == "inactive":
-        return "PROCESSING", f"estado={state}"
+        return "PROCESSING", f"ciclo de vida: {label('lifecycle', state)}"
     if state == "running" and (health == "ok" or (is_core and health is None)):
         return "HEALTHY", "operativo"
-    return "DEGRADED", f"estado={state} salud={health}"
+    return "DEGRADED", _state_detail(state, health)
+
+
+def _state_detail(state: str | None, health: str | None) -> str:
+    return f"ciclo de vida: {label('lifecycle', state)} · salud: {label('health', health)}"
 
 
 def load_indicator_catalog(module_dir: Path) -> list[dict[str, str]]:
@@ -170,8 +175,10 @@ class OverviewBuilder:
         src = ind["source"]
         if src == "none":
             if provider.get("catalog_status") == "planned":
-                return None, None, f"{ind['provider']} no implementado", "NOT_IMPLEMENTED", f"{ind['provider']} (no implementado)"
-            return None, None, f"{ind['provider']} no publica contrato de métricas", "UNAVAILABLE", "sin fuente autorizada"
+                return (None, None, f"{module_ref(ind['provider'])}: no implementado", "NOT_IMPLEMENTED",
+                        f"{ind['provider']} (no implementado)")
+            return (None, None, f"{module_ref(ind['provider'])}: no publica un contrato de métricas", "UNAVAILABLE",
+                    "sin fuente autorizada")
         if src.startswith("self.cgroup"):
             usage = self.cgroup.snapshot() if self.cgroup else None
             if not usage:
@@ -184,12 +191,13 @@ class OverviewBuilder:
                 return None, None, "primera muestra: se necesitan dos lecturas", "UNAVAILABLE", "cgroup v2 (cdip-m01)"
             return usage["cpu_percent"], "%", "uso de CPU del contenedor", "AVAILABLE", "cgroup v2 (cdip-m01)"
         if data is None:
-            return None, None, "M00 no disponible", "UNAVAILABLE", src
+            return None, None, "núcleo no disponible", "UNAVAILABLE", src
         if src == "core.safety.guardrails" or src == "core.safety.harness":
             ns = src.rsplit(".", 1)[1]
             prov = data["safety"]["providers"][ns]
             return (data["safety"]["mode"].upper(), None,
-                    f"{prov['module_id']}: {prov['state']} · decisión por defecto {data['safety']['default_policy_decision']}",
+                    f"{module_ref(prov['module_id'])}: {label('lifecycle', prov['state']).lower()} · decisión por defecto: "
+                    f"{label('policy_decision', data['safety']['default_policy_decision']).lower()}",
                     "AVAILABLE", "M00 /api/v1/integration/safety")
         if src == "core.health.aggregate":
             agg = data["aggregate"]
@@ -210,15 +218,15 @@ class OverviewBuilder:
     def _resources(self) -> dict[str, Any]:
         snap = self.cgroup.snapshot() if self.cgroup else None
         return {"self": snap, "platform": {"status": "NOT_IMPLEMENTED",
-                                           "detail": "M12 (Observability) no implementado: no hay fuente autorizada"}}
+                                           "detail": f"{module_ref('M12')} no implementado: no hay fuente autorizada"}}
 
     # ------------------------------------------------------------------ events
     def _record_reachability(self, reachable: bool, error: str | None) -> None:
         if reachable != self._last_reachable:
             if reachable:
-                self.events.add("core.reachable", "M00", "info", "M00 accesible", "M01")
+                self.events.add("core.reachable", "M00", "info", "El núcleo (M00) vuelve a estar accesible", "M01")
             else:
-                self.events.add("core.unreachable", "M00", "error", f"M00 no accesible ({error})", "M01")
+                self.events.add("core.unreachable", "M00", "error", f"El núcleo (M00) no está accesible: error de comunicación ({error})", "M01")
             self._last_reachable = reachable
 
     def _record_transitions(self, modules: list[dict[str, Any]]) -> None:
@@ -227,7 +235,8 @@ class OverviewBuilder:
             if previous is not None and previous != m["visual_status"]:
                 severity = {"ERROR": "error", "DEGRADED": "warning", "UNKNOWN": "warning"}.get(m["visual_status"], "info")
                 self.events.add("module.status_changed", m["id"], severity,
-                                f"{m['id']}: {previous} → {m['visual_status']}", "M01")
+                                f"{module_ref(m['id'])}: {label('visual_status', previous)} → "
+                                f"{label('visual_status', m['visual_status'])}", "M01")
             self._last_visual[m["id"]] = m["visual_status"]
 
     def _record_history(self, histories: dict[str, list[dict[str, str]]]) -> None:
@@ -238,7 +247,8 @@ class OverviewBuilder:
                     continue
                 self._seen_history.add(key)
                 self.events.add("module.lifecycle", mid, "info",
-                                f"{mid}: {h.get('from')} → {h.get('to')} ({h.get('reason', '')[:120]})", "M00",
+                                f"{module_ref(mid)}: {label('lifecycle', h.get('from'))} → {label('lifecycle', h.get('to'))}"
+                                f" ({m00_text(h.get('reason', '')[:120])})", "M00",
                                 at=h.get("at"))
 
 

@@ -70,7 +70,22 @@ M00 sondea `/health/ready` y lo promueve a `running`. El token es un secreto de 
 - Panel lateral de estado de módulos, servicios, seguridad y recursos.
 - Panel inferior desplegable con actividad, eventos y tabla de estado de módulos.
 - Actualización automática configurable de 1 a 10 s, con pausa.
-- Acceso visual al Cognitive Assistant (M02) marcado como `NOT_IMPLEMENTED`, sin campos de entrada.
+- Acceso al asistente cognitivo (M02) con su estado real. Si M02 está `Operativo`, muestra un **enlace** al portal del usuario
+  final (`CDIP_M01_ASSISTANT_PORTAL_URL`, por defecto `http://localhost:17002`, solo orígenes loopback): sin incrustar ni
+  hacer de proxy (ADR-017, CR-0003 parte B). Sin campos de entrada.
+
+## Idioma (ADR-018, CR-0003)
+
+- Toda la interfaz está en **español de España (es-ES)**, sin selector de idioma.
+- Diccionario único del módulo: `modules/m01_dashboard/i18n/es-ES.json`. Lo leen el frontend (`src/i18n/index.ts`: `t()`,
+  `label()`, `moduleName()`, formatos `Intl` es-ES) y el backend (`cdip_dashboard/i18n_es.py`: mensajes de eventos y
+  detalles). No lo comparte ningún otro módulo.
+- Los nombres de los módulos se traducen **por ID** sin cambiar el catálogo de M00 (por ejemplo, M00 «Núcleo» y M10 «Motor
+  de salvaguardas»).
+- Los valores técnicos (`FAIL_CLOSED`, `running`, `NOT_IMPLEMENTED`…) se conservan en la API, los contratos y los atributos
+  `data-*` y `title`, y se muestran traducidos. Un valor desconocido se muestra tal cual; nunca se oculta.
+- Los textos de M00 en inglés (motivos de ciclo de vida, detalles de salud) se traducen con una tabla de frases conocidas.
+  Una frase desconocida se muestra entre comillas («…»).
 
 ## Seguridad
 
