@@ -42,8 +42,8 @@ M15/M16→M02.
 | F | M07 RAG con Ollama, citas, guardrails, streaming | Hecho `0e0072c` |
 | G | M02 portal, visor y editor PDF con fidelidad | Hecho `9d0cbff` |
 | H | M01 métricas reales | Hecho `17267ba` |
-| I | Integración y despliegue | Hecho (commit final) |
-| J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Hecho (commit final) — FINISHED |
+| I | Integración y despliegue | Hecho `eb655aa` |
+| J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Hecho `eb655aa` — FINISHED |
 
 ## 4. Decisiones arquitectónicas vigentes
 
