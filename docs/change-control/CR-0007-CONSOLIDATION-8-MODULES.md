@@ -214,3 +214,20 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
 - **Regresión:** `validate.sh` 526 passed, 6/6 PASS (recursos ajenos sin cambios: 86 contenedores, 40 redes, 70
   volúmenes); E2E M01 17/17, M03 5/5, M04 8/8, M05 4/4, M07 9/9, M02 12/12; aislamiento M02 (M00, M01 y M02 parados por
   turnos) correcto.
+
+### Fase H — M01 panel de administración con métricas reales (2026-12-05)
+
+- **M01 0.2.0:** acceso solo para administradores (sesión de M14, cookie `HttpOnly`/`SameSite=Strict`, CSRF), menú de 9
+  entradas (Panel principal, Estado de servicios, Almacenamiento, Procesamiento PDF, Motor de IA, Usuarios y permisos,
+  Monitorización, Logs y auditoría, Configuración), autorrefresco 1–10 s sin solapamientos.
+- **Métricas reales (ADR-025):** contratos `documents/docintel/vectors/rag/iam.stats` leídos con la identidad de servicio
+  de M01, `/metrics` y sonda de cada módulo vía el registro de M00, servidor desde `/proc` y `statvfs`. 18 indicadores
+  `AVAILABLE` con valores reales; una fuente caída se muestra como no disponible, nunca estimada.
+- **Usuarios y auditoría** con el token del administrador (M14 autoriza y audita).
+- **CR-0005 aplicada** en M01 (overview) y M02 (disponibilidad): núcleo no accesible tras 2 fallos seguidos.
+- **M01 y M02** se vuelven a registrar en M00 cuando cambia la versión de su manifiesto.
+- **Prueba inestable de autorrefresco (fase D) resuelta:** ventana de 6,2 s; las recargas no se solapan.
+- **Pruebas:** backend M01 70 (incluye `test_m01_admin.py`), Vitest 36; E2E M01 con navegador 20/20 (vistas admin con
+  datos reales, alta/desactivación de usuario, auditoría, API cerrada sin sesión); aislamiento M01 (M00 parado) 18/18.
+- **Regresión:** `validate.sh` 537 passed, 6/6 PASS (recursos ajenos sin cambios); E2E M03 5/5, M04 8/8, M05 4/4,
+  M07 9/9, M02 12/12; aislamiento M02 correcto.

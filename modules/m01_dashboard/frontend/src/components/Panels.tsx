@@ -28,6 +28,8 @@ interface TopBarProps {
   error: string | null;
   onToggleSidebar: () => void;
   onAssistant: () => void;
+  user?: { username: string; display_name: string | null } | null;
+  onLogout?: () => void;
 }
 
 export function TopBar(p: TopBarProps) {
@@ -74,6 +76,12 @@ export function TopBar(p: TopBarProps) {
                 title={assistant.visual_status}>{STATUS_META[assistant.visual_status].label}</span>
         )}
       </button>
+      {p.user && (
+        <div className="user-box" data-testid="user-box">
+          <span data-testid="user-name">{p.user.display_name || p.user.username}</span>
+          <button type="button" className="btn small" data-testid="logout" onClick={p.onLogout}>{t("session.logout")}</button>
+        </div>
+      )}
     </header>
   );
 }

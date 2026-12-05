@@ -76,3 +76,33 @@ export interface ModuleDetailResponse {
     health: { status: string; detail: string; checked_at: string } | null;
   } | null;
 }
+
+// ---------------------------------------------------------------- administration (CR-0007, phase H)
+export interface AdminUser { user_id?: string; username: string; display_name: string | null; role: string; expires_at?: string | null }
+export interface IamUser {
+  id: string; username: string; display_name: string; role: "ADMINISTRADOR" | "USUARIO"; active: boolean;
+  locked: boolean; created_at?: string; last_login_at?: string | null;
+}
+export interface AuditEvent {
+  seq: number; ts: string; actor: string; action: string; target: string; outcome: string; source_module: string;
+  correlation_id: string; detail: Record<string, unknown>;
+}
+export interface SourceStats { status: "ok" | "unavailable" | "not_configured"; data: Record<string, any> | null; latency_ms?: number; error?: string }
+export interface ProcessStats {
+  status: "ok" | "unavailable"; readiness?: string | null; readiness_ms?: number; rss_bytes?: number | null;
+  uptime_s?: number | null; http_requests_total?: number | null; error?: string;
+}
+export interface HostStats {
+  load: { "1m": number; "5m": number; "15m": number } | null; cpus: number | null; cpu_percent: number | null;
+  memory: { total_bytes: number; available_bytes: number; used_percent: number } | null; uptime_s: number | null;
+  disk: { total_bytes: number; free_bytes: number; used_percent: number | null } | null;
+}
+export interface PlatformMetrics {
+  generated_at: string; stats: Record<string, SourceStats>; processes: Record<string, ProcessStats>; host: HostStats;
+  self: { memory_bytes: number; memory_limit_bytes: number | null; cpu_percent: number | null; pids: number | null } | null;
+}
+export interface AdminSettings {
+  version: string; environment: string; refresh: { min_s: number; max_s: number; default_s: number };
+  metrics_poll_interval_s: number; core_poll_interval_s: number; sources: Record<string, boolean>;
+  assistant_portal_url: string | null; cookie_secure: boolean;
+}

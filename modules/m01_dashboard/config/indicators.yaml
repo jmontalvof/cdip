@@ -1,15 +1,25 @@
-# M01 indicator catalogue. Each indicator declares its provider module and its source.
-# source "core.*" = obtained from M00 API v1. source "none" = no authorised source exists yet:
-# the dashboard reports NOT_IMPLEMENTED (provider planned) or UNAVAILABLE (provider implemented,
-# but no metrics contract published). Values are NEVER estimated or simulated.
+# M01 indicator catalogue (CR-0007, phase H). Every indicator has a REAL, authorised source:
+#   core.*      M00 API v1
+#   stats       the provider module's /api/v1/stats (read with M01's service identity); `path` inside the response
+#   host        host figures read-only from /proc and statvfs
+#   self.cgroup M01's own container
+# A source that does not answer gives UNAVAILABLE (value null). Values are NEVER estimated or simulated.
 indicators:
-  - {key: documents_stored,  label: Documentos almacenados, category: documental, provider: M03, source: none}
-  - {key: pages_processed,   label: Páginas procesadas,     category: documental, provider: M04, source: none}
-  - {key: chunks_indexed,    label: Fragmentos indexados,   category: vectorial,  provider: M05, source: none}
-  - {key: vectors_stored,    label: Vectores almacenados,   category: vectorial,  provider: M05, source: none}
-  - {key: queries_total,     label: Consultas realizadas,   category: cognitivo,  provider: M07, source: none}
-  - {key: guardrails,        label: Salvaguardas,           category: seguridad,  provider: M07, source: core.safety.guardrails}
-  - {key: services_status,   label: Estado de los servicios, category: servicios, provider: M00, source: core.health.aggregate}
-  - {key: contracts_registered, label: Contratos registrados, category: servicios, provider: M00, source: core.contracts}
-  - {key: m01_memory,        label: Memoria cdip-m01,       category: recursos,   provider: M01, source: self.cgroup.memory}
-  - {key: m01_cpu,           label: CPU cdip-m01,           category: recursos,   provider: M01, source: self.cgroup.cpu}
+  - {key: documents_stored,  label: Documentos almacenados,   category: documental, provider: M03, source: stats, path: documents.stored}
+  - {key: storage_used,      label: Almacenamiento usado,     category: documental, provider: M03, source: stats, path: stored_bytes, scale: 0.00000095367431640625, unit: MiB}
+  - {key: pages_processed,   label: Páginas procesadas,       category: documental, provider: M04, source: stats, path: pages}
+  - {key: processing_queue,  label: Documentos en cola,       category: documental, provider: M04, source: stats, path: jobs.queued}
+  - {key: chunks_indexed,    label: Fragmentos indexados,     category: vectorial,  provider: M05, source: stats, path: chunks}
+  - {key: searches_24h,      label: Búsquedas (24 h),         category: vectorial,  provider: M05, source: stats, path: searches_24h}
+  - {key: queries_total,     label: Consultas al asistente (24 h), category: cognitivo, provider: M07, source: stats, path: queries_24h}
+  - {key: answer_latency,    label: Tiempo medio de respuesta (24 h), category: cognitivo, provider: M07, source: stats, path: avg_latency_ms_24h, scale: 0.001, unit: s}
+  - {key: guardrails,        label: Salvaguardas,             category: seguridad,  provider: M07, source: core.safety.guardrails}
+  - {key: active_sessions,   label: Sesiones activas,         category: seguridad,  provider: M14, source: stats, path: active_sessions}
+  - {key: denied_24h,        label: Accesos denegados (24 h), category: seguridad,  provider: M14, source: stats, path: denied_last_24h}
+  - {key: services_status,   label: Estado de los servicios,  category: servicios,  provider: M00, source: core.health.aggregate}
+  - {key: contracts_registered, label: Contratos registrados, category: servicios,  provider: M00, source: core.contracts}
+  - {key: host_memory,       label: Memoria del servidor,     category: recursos,   provider: M01, source: host, path: memory.used_percent, unit: "%"}
+  - {key: host_disk,         label: Disco del servidor,       category: recursos,   provider: M01, source: host, path: disk.used_percent, unit: "%"}
+  - {key: host_load,         label: Carga del servidor (1 min), category: recursos, provider: M01, source: host, path: load.1m}
+  - {key: m01_memory,        label: Memoria del panel,        category: recursos,   provider: M01, source: self.cgroup.memory}
+  - {key: m01_cpu,           label: CPU del panel,            category: recursos,   provider: M01, source: self.cgroup.cpu}

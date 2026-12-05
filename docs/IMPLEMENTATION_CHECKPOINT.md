@@ -17,8 +17,8 @@ Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change
 | Módulo | Nombre | Estado | Contenedor(es) | Commit |
 |---|---|---|---|---|
 | M00 | Núcleo | Cerrado (congelado; baseline firmado CR-0007) | `cdip-core` | `21b12c3` |
-| M01 | Panel administrativo | Cerrado (v1); reescritura con métricas reales pendiente (fase H) | `cdip-m01` | `21b12c3` |
-| M02 | Asistente cognitivo | Implementado 0.2.0 (fase G): portal, BFF, editor PDF con fidelidad | `cdip-m02` | fase G |
+| M01 | Panel administrativo | Implementado 0.2.0 (fase H): admin, métricas reales, usuarios, auditoría | `cdip-m01` | fase H |
+| M02 | Asistente cognitivo | Implementado 0.2.0 (fase G): portal, BFF, editor PDF con fidelidad | `cdip-m02` | `9d0cbff` |
 | M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
 | M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | `3df7473` |
 | M05 | Motor vectorial | Implementado (fase E) | `cdip-m05` | `16f2178` |
@@ -40,9 +40,9 @@ M15/M16→M02.
 | D | M04 extracción, OCR, fragmentación | Hecho `3df7473` |
 | E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Hecho `16f2178` |
 | F | M07 RAG con Ollama, citas, guardrails, streaming | Hecho `0e0072c` |
-| G | M02 portal, visor y editor PDF con fidelidad | Hecho (commit de fase G) |
-| H | M01 métricas reales | EN CURSO |
-| I | Integración y despliegue | Pendiente |
+| G | M02 portal, visor y editor PDF con fidelidad | Hecho `9d0cbff` |
+| H | M01 métricas reales | Hecho (commit de fase H) |
+| I | Integración y despliegue | EN CURSO |
 | J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Pendiente |
 
 ## 4. Decisiones arquitectónicas vigentes
@@ -132,15 +132,28 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   visor, edición → validación → nueva versión → reindexado, descargas, comparar, informe, temas, responsive),
   E2E Playwright, `docs/architecture/PDF_EDITOR_EVALUATION.md`, docs M02, contratos/lock/baseline, regresión, commit.
 
-## 5e. Fase H (M01 administración + métricas reales) — EN CURSO
+## 5e. Fase H (M01 administración + métricas reales) — CERRADA (evidencias en CR-0007)
 
-- Hecho (sin commit): `config.py` de M01 ampliado (URLs de módulos, `service_token` por fichero, cookie, proc/disk);
-  `metrics.py` (stats de M03/M04/M05/M07/M14 con token de servicio m01, /metrics de cada módulo vía registro M00, host
-  /proc + statvfs, cgroup propio). M02/M05/M07 publican `process_max_rss_bytes` (desplegado).
-- Siguiente: `admin.py` (sesión solo ADMINISTRADOR, usuarios y auditoría vía M14 con token del admin), indicadores reales
-  en overview, histéresis CR-0005 (2 fallos seguidos) en M01 y M02, rutas /api/v2 en app.py, compose (secreto
-  `cdip_service_token_m01`, URLs), frontend con login y menú de 9 entradas, tests, E2E M01 reescrita (incluye arreglo
-  del test de autorrefresco inestable), docs, regresión, commit.
+- Hecho (sin commit, tests backend M01 70/70 y M02 80/80 en .venv):
+  - M01 backend: `config.py` (URLs módulos, `service_token` por fichero), `metrics.py` (stats M03/M04/M05/M07/M14 con
+    token m01, /metrics vía registro M00, host /proc+statvfs, cgroup), `admin.py` (sesión solo ADMINISTRADOR, usuarios y
+    auditoría con el token del admin, CSRF), `iam_client.py`, rutas /api/v2 en `app.py`, indicadores reales
+    (`config/indicators.yaml`, fuente `stats`/`host`), histéresis CR-0005 en M01 (overview) y M02 (availability),
+    re-registro en M00 al cambiar versión, module.yaml 0.2.0 (consume *.stats e iam.*), compose (prod, URLs, secreto m01).
+  - Tests: `tests/test_m01_admin.py` nuevo; tests de plataforma M01/M02 adaptados (contratos no resueltos sin proveedores).
+  - Frontend M01: `api.ts` (cliente `admin`) y `types.ts` ampliados.
+- Hecho: frontend admin (`components/Admin.tsx`, App con login y menú de 9 entradas, i18n, CSS), Vitest 36/36,
+  desplegado 0.2.0 (registrado en M00, running, 18 indicadores reales AVAILABLE). E2E M01 reescrita: 20/20 (incluye
+  vistas admin, usuarios y auditoría, API cerrada sin sesión, autorrefresco con ventana de 6,2 s). Doc M01 actualizada.
+- Siguiente: regresión completa (validate + E2E de todos + aislamiento M01/M02), evidencias CR-0007, commit fase H.
+
+## 5f. Fases I y J — EN CURSO
+
+- Preparado: `tests/system/test_system.py` + `scripts/system_tests.sh` (prepare → reinicio de todos los contenedores
+  CDIP → verify, corrupt, security, caída/recuperación de cdip-ollama, endurecimiento); manuales y informe técnico en
+  `docs/deliverables/`; `scripts/build_deliverables.sh` + `scripts/build_deliverables.py` (PDF, diagrama, inventario,
+  evidencias, SHA256SUMS, ZIP en `reports/local/finished-cdip/`); ADR-024/025; README actualizado.
+- Siguiente: ejecutar `scripts/system_tests.sh`, corregir fallos, generar entregables, informe final §19, commit y push.
 
 ## 6. Requisitos pendientes por fase (resumen de la directiva)
 

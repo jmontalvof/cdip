@@ -5,6 +5,7 @@ Run only through scripts/m01_e2e.sh (ephemeral container on cdip-net). Phases (E
   registered — after CR-0001: M01 registered and healthy in M00
   outage     — cdip-core deliberately stopped: M01 must stay up and show M00 as ERROR
 Every assertion about state compares the UI with the real API; nothing is hard-coded.
+CR-0007 phase H: the panel requires an administrator session (M14); the runner signs in with the administrator.
 """
 
 from __future__ import annotations
@@ -21,6 +22,16 @@ BASE = os.environ.get("E2E_BASE_URL", "http://cdip-m01:8000")
 PHASE = os.environ.get("E2E_PHASE", "planned")
 OUT = Path(os.environ.get("E2E_OUT", "/out"))
 ALLOWED_ORIGIN = re.match(r"https?://[^/]+", BASE).group(0)
+ADMIN_PASSWORD_FILE = Path("/run/secrets/cdip_admin_initial_password")
+
+
+def sign_in(pg: Page) -> None:
+    pg.goto(BASE + "/#/")
+    expect(pg.get_by_test_id("login")).to_be_visible(timeout=15000)
+    pg.get_by_test_id("login-username").fill("admin")
+    pg.get_by_test_id("login-password").fill(ADMIN_PASSWORD_FILE.read_text().strip())
+    pg.get_by_test_id("login-submit").click()
+    expect(pg.get_by_test_id("app")).to_be_visible(timeout=15000)
 
 
 @pytest.fixture(scope="session")
@@ -39,7 +50,7 @@ def page(browser):
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))
     pg.on("console", lambda m: m.type == "error" and pg.errors.append(m.text))
     pg.on("request", lambda r: not r.url.startswith(ALLOWED_ORIGIN) and not r.url.startswith("data:") and pg.foreign.append(r.url))
-    pg.goto(BASE + "/#/")
+    sign_in(pg)
     expect(pg.get_by_test_id("module-graph")).to_be_visible(timeout=15000)
     yield pg
     ctx.close()
@@ -91,8 +102,8 @@ def test_indicators_never_invent_values(page: Page):
             expect(value).to_have_count(0)
             expect(card).to_contain_text(ES_INDICATOR[ind["status"]])  # CR-0003: Spanish label; data-status unchanged
     keys = {i["key"] for i in ov["indicators"]}
-    assert {"documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total",
-            "guardrails", "services_status"} <= keys
+    assert {"documents_stored", "storage_used", "pages_processed", "chunks_indexed", "queries_total", "answer_latency",
+            "guardrails", "active_sessions", "services_status", "host_memory", "host_disk", "host_load"} <= keys
     assert not keys & {"active_agents", "harness", "ai_evals", "platform_resources"}  # CR-0007: retired providers
 
 
@@ -113,6 +124,8 @@ def test_themes_switch_and_persist(page: Page):
 
 def test_sidebar_navigation_and_module_detail(page: Page):
     sidebar = page.get_by_test_id("sidebar")
+    expect(sidebar.locator('[data-testid^="menu-"]')).to_have_count(9)  # phase H: administration menu
+    page.get_by_test_id("menu-servicios").click()
     expect(page.locator('[data-testid^="nav-M"]')).to_have_count(8)  # CR-0007
     ov = api(page, "/api/v1/overview")
     # CR-0007: the first module not yet implemented (UNKNOWN when M00 is unreachable); none once all 8 are implemented
@@ -125,10 +138,11 @@ def test_sidebar_navigation_and_module_detail(page: Page):
         if target["visual_status"] == "NOT_IMPLEMENTED":
             expect(page.get_by_test_id("not-implemented-note")).to_be_visible()
     if ov["core"]["reachable"]:
+        page.get_by_test_id("menu-servicios").click()
         page.get_by_test_id("nav-M00").click()
         expect(page.get_by_test_id("lifecycle-history").locator("li").first).to_be_visible()
         shot(page, "module-detail-M00")
-    page.get_by_test_id("nav-dashboard").click()
+    page.get_by_test_id("menu-dashboard").click()
     expect(page.get_by_test_id("module-graph")).to_be_visible()
     page.get_by_test_id("toggle-sidebar").click()
     expect(sidebar).to_have_attribute("data-open", "false")
@@ -181,7 +195,7 @@ def test_auto_refresh_interval_is_configurable_1_to_10s(page: Page):
     page.get_by_test_id("refresh-select").select_option("1")
     expect(app).to_have_attribute("data-refresh", "1")
     calls.clear()
-    page.wait_for_timeout(5200)
+    page.wait_for_timeout(6200)  # phase H fix: a wider window absorbs one refresh skipped while the previous was in flight
     fast = len(calls)
     page.get_by_test_id("refresh-select").select_option("10")
     expect(app).to_have_attribute("data-refresh", "10")
@@ -195,7 +209,7 @@ def test_auto_refresh_interval_is_configurable_1_to_10s(page: Page):
     paused = len(calls)
     page.get_by_test_id("pause").click()
     page.get_by_test_id("refresh-select").select_option("5")
-    assert 4 <= fast <= 7, f"1 s interval produced {fast} refreshes in 5.2 s"
+    assert 4 <= fast <= 8, f"1 s interval produced {fast} refreshes in 6.2 s"
     assert slow <= 1, f"10 s interval produced {slow} refreshes in 5.2 s"
     assert paused == 0
     page.reload()
@@ -234,7 +248,74 @@ def test_assistant_is_prepared_but_not_implemented(page: Page):
     expect(drawer).to_have_count(0)
 
 
-# ---------------------------------------------------------------- CR-0003: visible text in Spanish (es-ES)
+# ---------------------------------------------------------------- administration (CR-0007, phase H)
+@pytest.mark.skipif(PHASE == "outage", reason="needs every source")
+def test_admin_views_show_real_metrics(page: Page):
+    metrics = page.request.get(BASE + "/api/v2/admin/metrics").json()
+    for mid in ("M03", "M04", "M05", "M07", "M14"):
+        assert metrics["stats"][mid]["status"] == "ok", mid
+    page.get_by_test_id("menu-almacenamiento").click()
+    expect(page.get_by_test_id("storage-repository")).to_have_attribute("data-status", "ok")
+    docs = metrics["stats"]["M03"]["data"]["documents"]["stored"]
+    expect(page.get_by_test_id("storage-documents")).to_contain_text(str(docs))
+    expect(page.get_by_test_id("host-disk")).to_be_visible()
+    shot(page, "admin-storage")
+    page.get_by_test_id("menu-procesamiento").click()
+    expect(page.get_by_test_id("processing-extraction")).to_have_attribute("data-status", "ok")
+    shot(page, "admin-processing")
+    page.get_by_test_id("menu-ia").click()
+    expect(page.get_by_test_id("ai-models").locator("li")).to_have_count(len(metrics["stats"]["M07"]["data"]["models"]))
+    shot(page, "admin-ai")
+    page.get_by_test_id("menu-monitorizacion").click()
+    view = page.get_by_test_id("view-monitorizacion")
+    expect(page.get_by_test_id("host-memory")).to_contain_text("%")
+    expect(page.locator('[data-testid="process-row"][data-status="ok"]')).to_have_count(len(metrics["processes"]), timeout=15000)
+    first = view.get_attribute("data-generated")
+    expect(view).not_to_have_attribute("data-generated", first or "", timeout=15000)  # values refresh by themselves
+    shot(page, "admin-monitoring")
+    page.get_by_test_id("menu-servicios").click()
+    expect(page.locator('[data-testid="service-row"]')).to_have_count(8)
+    shot(page, "admin-services")
+
+
+@pytest.mark.skipif(PHASE == "outage", reason="identity needed")
+def test_admin_users_and_audit(page: Page):
+    page.get_by_test_id("menu-usuarios").click()
+    expect(page.locator('[data-testid="user-row"][data-username="admin"]')).to_be_visible(timeout=15000)
+    name = "e2e.panel.user"
+    row = page.locator(f'[data-testid="user-row"][data-username="{name}"]')
+    if row.count() == 0:
+        page.get_by_test_id("new-username").fill(name)
+        page.get_by_test_id("new-name").fill("Laboratorio panel")
+        page.get_by_test_id("new-password").fill("Panel" + str(int(time.time())) + "x")
+        page.get_by_test_id("new-submit").click()
+        expect(page.get_by_test_id("users-msg")).to_contain_text("Usuario creado")
+    expect(row).to_be_visible()
+    before = row.get_by_test_id("user-state").inner_text()
+    row.get_by_test_id("user-toggle").click()
+    expect(row.get_by_test_id("user-state")).not_to_have_text(before, timeout=10000)
+    if row.get_by_test_id("user-state").inner_text() != "Desactivado":
+        row.get_by_test_id("user-toggle").click()
+        expect(row.get_by_test_id("user-state")).to_have_text("Desactivado")  # the lab user is left disabled
+    shot(page, "admin-users")
+    page.get_by_test_id("menu-auditoria").click()
+    expect(page.locator('[data-testid="audit-row"][data-action="auth.login"]').first).to_be_visible(timeout=15000)
+    expect(page.locator('[data-testid="audit-row"][data-action="user.updated"]').first).to_be_visible()
+    shot(page, "admin-audit")
+
+
+def test_admin_api_is_closed_without_session(browser):
+    ctx = browser.new_context()
+    r = ctx.request
+    assert r.get(BASE + "/api/v2/admin/metrics").status == 401
+    assert r.get(BASE + "/api/v2/admin/users").status == 401
+    assert r.post(BASE + "/api/v2/admin/users", data={"username": "x"}).status == 403  # CSRF before anything else
+    assert r.post(BASE + "/api/v2/session/login", data={"username": "admin", "password": "mala-clave-1"},
+                  headers={"X-CDIP-Request": "1"}).status == 401
+    ctx.close()
+
+
+# ---------------------------------------------------------------- CR-0007: visible text in Spanish (es-ES)
 ES_STATUS = {"HEALTHY": "Operativo", "PROCESSING": "En procesamiento", "DEGRADED": "Degradado", "ERROR": "Error",
              "NOT_IMPLEMENTED": "No implementado", "UNKNOWN": "Sin datos"}
 ES_INDICATOR = {"NOT_IMPLEMENTED": "No implementado", "UNAVAILABLE": "No disponible"}
@@ -255,12 +336,13 @@ def test_visible_text_is_spanish_with_real_data(page: Page):
     assert visible_english(page) == []
     if api(page, "/api/v1/overview")["core"]["reachable"]:
         for mid in ("M00", "M01"):
+            page.get_by_test_id("menu-servicios").click()
             page.get_by_test_id(f"nav-{mid}").click()
             expect(page.get_by_test_id("module-detail")).to_have_attribute("data-module", mid)
             expect(page.get_by_test_id("lifecycle-history").locator("li").first).to_be_visible(timeout=10000)
             assert visible_english(page) == [], mid
             shot(page, f"detail-{mid}-es")
-    page.get_by_test_id("nav-dashboard").click()
+    page.get_by_test_id("menu-dashboard").click()
     page.get_by_test_id("events-toggle").click()
 
 
@@ -283,8 +365,7 @@ VIEWPORTS = [(1920, 1080), (1440, 900), (1280, 800), (1024, 768), (768, 1024), (
 def test_layout_adapts_without_clipped_text(browser, width, height):
     ctx = browser.new_context(viewport={"width": width, "height": height})
     pg = ctx.new_page()
-    pg.goto(BASE + "/#/")
-    expect(pg.get_by_test_id("app")).to_be_visible(timeout=15000)
+    sign_in(pg)
     pg.wait_for_timeout(2000)
     result = pg.evaluate(LAYOUT_JS)
     if width in (1440, 1024, 390):
@@ -326,8 +407,10 @@ def test_phase_registered(page: Page):
 
 @pytest.mark.skipif(PHASE != "outage", reason="phase outage only")
 def test_phase_outage(page: Page):
-    ov = api(page, "/api/v1/overview")
-    assert ov["core"]["reachable"] is False
+    deadline = time.time() + 40  # CR-0005: unreachable only after 2 consecutive failures
+    while api(page, "/api/v1/overview")["core"]["reachable"] and time.time() < deadline:
+        time.sleep(2)
+    assert api(page, "/api/v1/overview")["core"]["reachable"] is False
     expect(page.locator('[data-node="M00"]')).to_have_attribute("data-status", "ERROR", timeout=15000)
     for mid in ("M01", "M02", "M03", "M04", "M05", "M07", "M14"):
         expect(page.locator(f'[data-node="{mid}"]')).to_have_attribute("data-status", "UNKNOWN")

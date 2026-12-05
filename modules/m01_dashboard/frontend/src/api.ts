@@ -1,6 +1,6 @@
 // Same-origin client for the M01 backend. The browser never talks to M00 directly.
 import { t } from "./i18n";
-import type { DashboardEvent, ModuleDetailResponse, Overview } from "./types";
+import type { AdminSettings, AdminUser, AuditEvent, DashboardEvent, IamUser, ModuleDetailResponse, Overview, PlatformMetrics } from "./types";
 
 const TIMEOUT_MS = 8000;
 
@@ -31,4 +31,50 @@ export const api = {
   events: (limit = 100) => getJson<{ events: DashboardEvent[] }>(`/api/v1/events?limit=${limit}`),
   module: (id: string) => getJson<ModuleDetailResponse>(`/api/v1/modules/${encodeURIComponent(id)}`),
   config: () => getJson<{ assistant_portal_url: string | null }>("/api/v1/config"),
+};
+
+// ---------------------------------------------------------------- administration (/api/v2, admin session cookie)
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string) { super(message); }
+}
+export const UNAUTHENTICATED_EVENT = "cdip:admin-unauthenticated";
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  const headers: Record<string, string> = { "X-Correlation-ID": correlationId(), Accept: "application/json" };
+  if (method !== "GET") headers["X-CDIP-Request"] = "1";
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  try {
+    const res = await fetch(path, { method, headers, credentials: "same-origin", signal: ctrl.signal,
+      body: body === undefined ? undefined : JSON.stringify(body) });
+    if (!res.ok) {
+      let message = t("app.httpError", { status: res.status, path });
+      let code = "http_error";
+      try { const b = await res.json(); message = b?.error?.message ?? message; code = b?.error?.code ?? code; } catch { /* not JSON */ }
+      if (res.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+      throw new ApiError(message, res.status, code);
+    }
+    return (await res.json()) as T;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw new ApiError(t("app.timeout"), 0, "timeout");
+    if (e instanceof TypeError) throw new ApiError(t("app.network"), 0, "network");
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const admin = {
+  session: () => call<AdminUser>("GET", "/api/v2/session"),
+  login: (username: string, password: string) => call<{ user: AdminUser }>("POST", "/api/v2/session/login", { username, password }),
+  logout: () => call<{ logged_out: boolean }>("POST", "/api/v2/session/logout"),
+  password: (current_password: string, new_password: string) => call("POST", "/api/v2/session/password", { current_password, new_password }),
+  metrics: () => call<PlatformMetrics>("GET", "/api/v2/admin/metrics"),
+  users: () => call<{ items: IamUser[] }>("GET", "/api/v2/admin/users"),
+  createUser: (u: { username: string; display_name: string; role: string; password: string }) => call<IamUser>("POST", "/api/v2/admin/users", u),
+  updateUser: (id: string, patch: Record<string, unknown>) => call<IamUser>("PATCH", `/api/v2/admin/users/${id}`, patch),
+  audit: (limit = 200, before?: number) => call<{ items: AuditEvent[] }>("GET", `/api/v2/admin/audit?limit=${limit}${before ? `&before=${before}` : ""}`),
+  events: () => call<{ events: DashboardEvent[] }>("GET", "/api/v2/admin/events?limit=300"),
+  settings: () => call<AdminSettings>("GET", "/api/v2/admin/settings"),
 };

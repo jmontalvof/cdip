@@ -58,10 +58,11 @@ class Registrar:
             return
         try:
             existing = await self.client.get(f"/api/v1/modules/{MODULE_ID}")
-            if existing is not None:
+            manifest = load_manifest(self.settings)
+            # Re-register only when M00 holds another version of the manifest (upgrade of M01, CR-0007 phase H).
+            if existing is not None and (existing.get("manifest") or {}).get("version") == manifest["version"]:
                 self._set("registered", f"ciclo de vida en el núcleo: {label('lifecycle', existing['state']).lower()}")
                 return
-            manifest = load_manifest(self.settings)
             minimal = copy.deepcopy(manifest)
             minimal["contracts"]["provides"] = []
             await self.client.post("/api/v1/modules/register", minimal)

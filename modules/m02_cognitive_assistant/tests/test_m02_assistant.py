@@ -257,3 +257,16 @@ def test_keepalive_invariants_prevent_stale_connection_race():
 def test_contract_examples(example: Path):
     errors = validate(json.loads(example.read_text()))
     assert (errors == []) is example.name.startswith("valid-")
+
+
+def test_cr0005_hysteresis_one_isolated_core_failure_is_not_an_outage(static_dir):
+    fake = FakeCore()
+    with make_client(fake, static_dir) as c:
+        assert c.get("/api/v1/portal").json()["availability_checked"] is True
+        fake.up = False
+        first = c.get("/api/v1/portal").json()
+        assert first["availability_checked"] is True  # last real result kept once
+        second = c.get("/api/v1/portal").json()
+        assert second["availability_checked"] is False and {f["status"] for f in second["features"]} == {"UNKNOWN"}
+        fake.up = True
+        assert c.get("/api/v1/portal").json()["availability_checked"] is True  # recovery is immediate

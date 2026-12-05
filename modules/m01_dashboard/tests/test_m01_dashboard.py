@@ -49,6 +49,7 @@ def static_dir(tmp_path: Path) -> Path:
 
 def make_client(fake: FakeCore, static_dir: Path, **kw) -> TestClient:
     kw.setdefault("core_poll_interval_s", 0)  # deterministic M00 traffic; the poll has its own test
+    kw.setdefault("metrics_poll_interval_s", 0)
     settings = DashboardSettings(environment="test", static_dir=static_dir, cache_ttl_s=0, **kw)
     core = CoreClient(settings.core_url, 1.0, kw.get("registration_token"), transport=fake.transport())
     return TestClient(create_app(settings, client=core))
@@ -109,7 +110,7 @@ def test_overview_uses_only_real_data(static_dir):
     assert status["M00"] == "HEALTHY"
     assert all(status[m] == "NOT_IMPLEMENTED" for m in ("M01", "M02", "M03", "M04", "M05", "M07", "M14"))
     inds = {i["key"]: i for i in ov["indicators"]}
-    for key in ("documents_stored", "pages_processed", "chunks_indexed", "vectors_stored", "queries_total"):
+    for key in ("documents_stored", "pages_processed", "chunks_indexed", "queries_total", "active_sessions"):
         assert inds[key]["status"] == "NOT_IMPLEMENTED" and inds[key]["value"] is None, key
     assert inds["guardrails"]["value"] == "FAIL_CLOSED" and "harness" not in inds  # CR-0007
     assert inds["services_status"]["value"] == "OK" and inds["contracts_registered"]["value"] == 23
@@ -137,7 +138,9 @@ def test_m01_survives_m00_outage_and_recovers(static_dir):
     with make_client(fake, static_dir) as c:
         assert c.get("/api/v1/overview").json()["core"]["reachable"] is True
         fake.up = False
-        ov = c.get("/api/v1/overview")
+        first = c.get("/api/v1/overview").json()  # CR-0005: one isolated failure keeps the last real snapshot
+        assert first["core"]["reachable"] is True
+        ov = c.get("/api/v1/overview")  # second consecutive failure: unreachable
         assert ov.status_code == 200
         body = ov.json()
         assert validate("overview", body) == []
@@ -237,7 +240,7 @@ def test_security_headers_and_no_cache(static_dir):
     assert api.headers["Cache-Control"] == "no-store"
     cfg = api.json()
     assert cfg["refresh"] == {"min_s": 1, "max_s": 10, "default_s": 5}
-    assert cfg["capabilities"] == {"document_upload": False, "agent_execution": False}
+    assert cfg["capabilities"] == {"document_upload": False, "agent_execution": False, "administration": False}
     assert cfg["assistant_portal_url"] == "http://localhost:17002"  # CR-0003 part B: link only, loopback
 
 
@@ -380,6 +383,7 @@ def test_event_messages_are_spanish_and_keep_technical_types(static_dir):
         c.get("/api/v1/overview")
         fake.up = False
         c.get("/api/v1/overview")
+        c.get("/api/v1/overview")  # CR-0005: unreachable after 2 consecutive failures
         fake.up = True
         c.get("/api/v1/overview")
         events = c.get("/api/v1/events?limit=200").json()["events"]
@@ -399,12 +403,12 @@ def test_overview_texts_are_spanish_but_technical_values_unchanged(static_dir):
         ov = c.get("/api/v1/overview").json()
     assert validate("overview", ov) == []
     inds = {i["key"]: i for i in ov["indicators"]}
-    assert inds["queries_total"]["label"] == "Consultas realizadas"
+    assert inds["queries_total"]["label"] == "Consultas al asistente (24 h)"
     assert inds["queries_total"]["detail"] == "Motor RAG (M07): no implementado"
     assert inds["queries_total"]["status"] == "NOT_IMPLEMENTED"      # contract value unchanged
     assert inds["guardrails"]["value"] == "FAIL_CLOSED"              # contract value unchanged (UI translates it)
     assert "Motor RAG (M07)" in inds["guardrails"]["detail"]
-    assert "pendiente de integración en el panel" in ov["resources"]["platform"]["detail"]
+    assert ov["resources"]["platform"]["status"] == "UNAVAILABLE"  # no metrics collected in this test
     for m in ov["modules"]:
         assert not ENGLISH_TECH.search(m["detail"]), m["detail"]
     assert {m["visual_status"] for m in ov["modules"]} <= {"HEALTHY", "NOT_IMPLEMENTED", "DEGRADED", "PROCESSING"}

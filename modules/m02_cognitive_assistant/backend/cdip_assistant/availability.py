@@ -60,6 +60,8 @@ class AvailabilityService:
         self.client = client
         self.features = load_features(settings.module_dir)
         self.core_reachable = False
+        self._fail_streak = 0
+        self._last_ok: dict[str, Any] | None = None
         self._cache: tuple[float, dict[str, Any]] | None = None
         self._lock = asyncio.Lock()
 
@@ -84,14 +86,20 @@ class AvailabilityService:
             checked = True
         except (CoreUnavailable, KeyError, TypeError) as exc:
             log.warning("availability check failed: %s", type(exc).__name__)
+            self._fail_streak += 1
+            # CR-0005 (hysteresis): one isolated failure keeps the last real result; two in a row mean unreachable.
+            if self._fail_streak < 2 and self._last_ok is not None:
+                return {**self._last_ok, "correlation_id": cid}
             operational, agents_allowed, checked = set(), False, False
         self.core_reachable = checked
+        if checked:
+            self._fail_streak = 0
         features = []
         for f in self.features:
             status, reason = feature_status(f, operational, agents_allowed) if checked \
                 else ("UNKNOWN", "platform_unreachable")
             features.append({"key": f["key"], "status": status, "available": status == "AVAILABLE", "reason": reason})
-        return {
+        result = {
             "platform": {"name": PLATFORM_NAME, "acronym": PLATFORM_ACRONYM},
             "generated_at": now_iso(),
             "correlation_id": cid,
@@ -100,3 +108,6 @@ class AvailabilityService:
             "summary": {"available": sum(f["available"] for f in features), "total": len(features)},
             "security": {"uploads_allowed": UPLOADS_ALLOWED, "agent_execution_allowed": agents_allowed},
         }
+        if checked:
+            self._last_ok = result
+        return result

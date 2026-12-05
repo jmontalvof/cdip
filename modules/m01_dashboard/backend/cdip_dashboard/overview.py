@@ -9,6 +9,7 @@ Honesty rules (enforced here and by the contract):
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -63,7 +64,7 @@ def load_indicator_catalog(module_dir: Path) -> list[dict[str, str]]:
 
 class OverviewBuilder:
     def __init__(self, settings: DashboardSettings, client: CoreClient, events: EventLog,
-                 registration_status: "callable", cgroup: CgroupReader | None = None):
+                 registration_status: "callable", cgroup: CgroupReader | None = None, metrics=None):
         self.settings = settings
         self.client = client
         self.events = events
@@ -76,6 +77,9 @@ class OverviewBuilder:
         self._last_reachable: bool | None = None
         self._seen_history: set[tuple[str, str, str]] = set()
         self.core_reachable = False
+        self.metrics = metrics  # MetricsCollector (phase H): real module stats and host figures
+        self._fail_streak = 0
+        self._last_data: dict[str, Any] | None = None
 
     async def build(self, correlation_id: str) -> dict[str, Any]:
         async with self._lock:
@@ -102,9 +106,17 @@ class OverviewBuilder:
         try:
             data = await self._fetch(cid)
             reachable = True
+            self._fail_streak = 0
+            self._last_data = data
         except (CoreUnavailable, KeyError, TypeError) as exc:
             data, reachable = None, False
             error = f"{type(exc).__name__}: {exc}"[:300]
+            self._fail_streak += 1
+            # CR-0005 (hysteresis): one isolated failure is a warning, not an outage. The core is declared unreachable
+            # only after 2 consecutive failures; meanwhile the last real snapshot is kept (and flagged in the events).
+            if self._fail_streak < 2 and self._last_data is not None:
+                logging.getLogger("cdip.m01").warning("isolated core query failure (1/2, CR-0005): %s", error)
+                data, reachable = self._last_data, True
         self._record_reachability(reachable, error)
         self.core_reachable = reachable
 
@@ -174,6 +186,8 @@ class OverviewBuilder:
     def _resolve(self, ind: dict[str, str], data: dict[str, Any] | None, by_id: dict[str, Any]):
         provider = by_id.get(ind["provider"], {})
         src = ind["source"]
+        if src in ("stats", "host"):
+            return self._real(ind, provider)
         if src == "none":
             if provider.get("catalog_status") == "planned":
                 return (None, None, f"{module_ref(ind['provider'])}: no implementado", "NOT_IMPLEMENTED",
@@ -209,6 +223,32 @@ class OverviewBuilder:
             return len(data["contracts"]), None, "contratos versionados en M00", "AVAILABLE", "M00 /api/v1/contracts"
         return None, None, "fuente desconocida", "UNAVAILABLE", src
 
+    def _real(self, ind: dict[str, Any], provider: dict[str, Any]):
+        if ind["source"] == "stats" and provider.get("catalog_status") == "planned":
+            return (None, None, f"{module_ref(ind['provider'])}: no implementado", "NOT_IMPLEMENTED",
+                    f"{ind['provider']} (no implementado)")
+        snap = self.metrics.last if self.metrics else None
+        if ind["source"] == "host":
+            src = "servidor (/proc, statvfs)"
+            data = (snap or {}).get("host")
+        else:
+            src = f"{ind['provider']} /api/v1/stats"
+            st = ((snap or {}).get("stats") or {}).get(ind["provider"]) or {}
+            if st.get("status") != "ok":
+                reason = "sin datos todavía" if snap is None else ("origen no configurado" if st.get("status") == "not_configured"
+                                                                   else f"{module_ref(ind['provider'])}: no responde")
+                return None, None, reason, "UNAVAILABLE", src
+            data = st["data"]
+        value: Any = data
+        for part in ind["path"].split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return None, None, "dato no publicado por la fuente", "UNAVAILABLE", src
+        if "scale" in ind:
+            value = round(value * float(ind["scale"]), 2)
+        detail = f"actualizado {snap['generated_at'][11:19]} UTC" if snap else ""
+        return value, ind.get("unit"), detail, "AVAILABLE", src
+
     @staticmethod
     def _safety(s: dict[str, Any]) -> dict[str, Any]:
         return {"mode": s["mode"], "agent_execution_allowed": s["agent_execution_allowed"],
@@ -218,8 +258,11 @@ class OverviewBuilder:
 
     def _resources(self) -> dict[str, Any]:
         snap = self.cgroup.snapshot() if self.cgroup else None
-        return {"self": snap, "platform": {"status": "NOT_IMPLEMENTED",
-                                           "detail": "Recursos de todos los servicios: pendiente de integración en el panel (fase H)"}}
+        m = self.metrics.last if self.metrics else None
+        if not m:
+            return {"self": snap, "platform": {"status": "UNAVAILABLE", "detail": "métricas de la plataforma aún no recogidas"}}
+        return {"self": snap, "platform": {"status": "AVAILABLE", "generated_at": m["generated_at"], "host": m["host"],
+                                           "processes": m["processes"]}}
 
     # ------------------------------------------------------------------ events
     def _record_reachability(self, reachable: bool, error: str | None) -> None:

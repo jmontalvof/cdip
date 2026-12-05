@@ -56,7 +56,7 @@ class FakeCore:
             return self._json(200, {"id": mid, "state": r["state"], "version": "0.1.0", "criticality": "medium",
                                     "capabilities": [], "issues": [], "history": r["history"],
                                     "registered_at": "2026-12-02T21:00:00Z", "updated_at": "2026-12-02T21:00:00Z",
-                                    "health": None})
+                                    "health": None, "manifest": r.get("manifest")})
         if path == "/api/v1/health/aggregate":
             mods = [{"module_id": k, "status": self.health.get(k, "ok"), "detail": "probe", "state": v["state"]}
                     for k, v in sorted(self.registered.items()) if k != "M00"]

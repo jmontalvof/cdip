@@ -6,14 +6,36 @@ Audiencia: operadores y administradores. Está separado del futuro portal del us
 | Campo | Valor |
 |---|---|
 | ID / slug | `M01` / `dashboard` |
-| Versión | 0.1.0 |
+| Versión | 0.2.0 (CR-0007, fase H: panel de administración con métricas reales) |
 | Criticidad | medium |
 | Paquete backend | `cdip_dashboard` (`modules/m01_dashboard/backend/cdip_dashboard`) |
 | Frontend | React 19 + TypeScript 6 + Vite 8 (`modules/m01_dashboard/frontend`), compilado y probado dentro de Docker |
 | Servicio | `cdip-m01` → `127.0.0.1:17001` (solo loopback; acceso remoto por túnel SSH) |
 | Datos propios | Ninguno (buffer de eventos en memoria) |
-| Contratos publicados | `dashboard.overview@1.0.0`, `dashboard.event@1.0.0` (owner M01) |
-| Contratos consumidos | `core.health-report@^1.0`, `core.module-manifest@^1.0`, `core.lifecycle-command@^1.0`, `core.execution-context@^1.0` + API pública v1 de M00 |
+| Contratos publicados | `dashboard.overview@2.0.0`, `dashboard.event@1.0.0` |
+| Contratos consumidos | `core.*` de M00, `documents.stats`, `docintel.stats`, `vectors.stats`, `rag.stats`, `iam.stats`, `iam.introspection`, `iam.user` e `iam.audit-event` (`@^1.0`) |
+
+## Administración (fase H)
+
+- **Acceso solo para administradores:** inicio de sesión con M14 (rol `ADMINISTRADOR`; un usuario normal recibe un
+  rechazo y no se crea sesión). Cookie `HttpOnly` + `SameSite=Strict`; CSRF con `X-CDIP-Request` y `Origin`.
+- **Menú:** Panel principal · Estado de servicios · Almacenamiento · Procesamiento PDF · Motor de IA · Usuarios y
+  permisos · Monitorización · Logs y auditoría · Configuración.
+- **Métricas reales** (`metrics.py`, cada 2 s en segundo plano; cada fuente es independiente):
+  - estadísticas de M03 (almacenamiento, integridad), M04 (trabajos, páginas, OCR), M05 (índice, búsquedas), M07
+    (modelos, consultas, latencias, salvaguardas) y M14 (sesiones, accesos denegados), leídas con la identidad de
+    servicio de M01;
+  - `/metrics` y sonda de disponibilidad de cada módulo registrado (memoria del proceso, tiempo en marcha, peticiones,
+    latencia). M00 está congelado y no publica memoria: se muestra «no publicado»;
+  - servidor: CPU, carga, memoria y tiempo encendido desde `/proc`, y disco con `statvfs` (solo lectura);
+  - una fuente que no responde se muestra como «no responde»; nunca se estima un valor.
+- **Usuarios y permisos:** alta, rol, activación, desbloqueo y restablecimiento de contraseña con el token del propio
+  administrador (M14 autoriza y audita). Nunca se puede retirar al último administrador activo.
+- **Logs y auditoría:** registro inalterable de M14 y eventos de la plataforma.
+- **Autorrefresco** configurable de 1 a 10 s, pausable; las actualizaciones no se solapan.
+- **CR-0005 (histéresis):** el núcleo se declara no accesible tras 2 fallos consecutivos; un fallo aislado mantiene la
+  última instantánea real y se registra como aviso en el log (aplicado también en M02).
+- La API v1 (estado agregado, sin datos personales) sigue siendo pública y de solo lectura en loopback.
 
 ## Principios
 

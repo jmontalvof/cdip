@@ -6,11 +6,11 @@ services:
     build:
       context: ../..
       dockerfile: modules/m01_dashboard/Dockerfile
-    image: cdip-m01:0.1.0
+    image: cdip-m01:0.2.0
     container_name: cdip-m01
     hostname: cdip-m01
     environment:
-      CDIP_M01_ENVIRONMENT: dev
+      CDIP_M01_ENVIRONMENT: prod
       CDIP_M01_BIND_HOST: 0.0.0.0
       CDIP_M01_ALLOW_NON_LOOPBACK_BIND: "true"
       CDIP_M01_PORT: "8000"
@@ -25,8 +25,17 @@ services:
       CDIP_M01_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
       CDIP_M01_RESOURCES_FROM_CGROUP: "true"
       CDIP_M01_LOG_LEVEL: INFO
+      # Administration (CR-0007, phase H): sessions in M14, real metrics from every module (M01's service identity).
+      CDIP_M01_IAM_URL: http://cdip-m14:8000
+      CDIP_M01_REPOSITORY_URL: http://cdip-m03:8000
+      CDIP_M01_DOCINTEL_URL: http://cdip-m04:8000
+      CDIP_M01_VECTORS_URL: http://cdip-m05:8000
+      CDIP_M01_RAG_URL: http://cdip-m07:8000
+      CDIP_M01_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m01
+      CDIP_M01_METRICS_POLL_INTERVAL_S: "2"
     secrets:
       - cdip_registration_token
+      - cdip_service_token_m01
     ports:
       - "127.0.0.1:17001:8000"
     networks:
@@ -42,7 +51,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 192M
+          memory: 256M
           pids: 64
     restart: unless-stopped
     logging:
@@ -59,3 +68,5 @@ networks:
 secrets:
   cdip_registration_token:
     file: ../../secrets/cdip_registration_token
+  cdip_service_token_m01:
+    file: ../../secrets/cdip_service_token_m01

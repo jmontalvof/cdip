@@ -1,4 +1,9 @@
-"""M01 Dashboard HTTP API + static frontend. Read-only: only GET endpoints exist."""
+"""M01 administration panel: HTTP API + static frontend.
+
+- /api/v1: read-only platform status (contract dashboard.overview@2.0.0), events and module detail.
+- /api/v2: administrators only (M14 session, role ADMINISTRADOR): real metrics of every module and of the host,
+  user management and audit trail (CR-0007, phase H). State-changing calls exist only here, with CSRF protection.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import resource
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -13,12 +19,15 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 from . import MODULE_ID, PLATFORM_ACRONYM, PLATFORM_NAME, __version__
 from .config import REFRESH_MAX_S, REFRESH_MIN_S, DashboardSettings
 from .core_client import CoreClient, CoreUnavailable
+from .admin import AdminFailure, AdminGateway, error
 from .events import EventLog
+from .iam_client import Introspector
+from .metrics import MetricsCollector
 from .overview import OverviewBuilder, now_iso
 from .registration import Registrar
 from .resources import CgroupReader
@@ -45,7 +54,8 @@ class Counters:
         self.requests[key] = self.requests.get(key, 0) + 1
 
 
-def create_app(settings: DashboardSettings | None = None, client: CoreClient | None = None) -> FastAPI:
+def create_app(settings: DashboardSettings | None = None, client: CoreClient | None = None,
+               transport=None, introspector: Introspector | None = None) -> FastAPI:
     settings = settings or DashboardSettings.from_env()
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
@@ -59,7 +69,9 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
     events = EventLog(settings.events_max)
     registrar = Registrar(settings, client, events)
     cgroup = CgroupReader(settings.cgroup_dir) if settings.resources_from_cgroup else None
-    builder = OverviewBuilder(settings, client, events, registrar.status, cgroup)
+    collector = MetricsCollector(settings, client, cgroup, transport=transport)
+    gateway = AdminGateway(settings, transport=transport, introspector=introspector)
+    builder = OverviewBuilder(settings, client, events, registrar.status, cgroup, metrics=collector)
     counters = Counters()
     started = {"at": now_iso()}
 
@@ -73,6 +85,14 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
                 logging.getLogger("cdip.m01").exception("core poll error")
             await asyncio.sleep(settings.core_poll_interval_s)
 
+    async def poll_metrics_forever() -> None:
+        while True:
+            try:
+                await collector.collect(f"m01-metrics-{uuid.uuid4()}")
+            except Exception:
+                logging.getLogger("cdip.m01").exception("metrics poll error")
+            await asyncio.sleep(settings.metrics_poll_interval_s)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         events.add("dashboard.started", MODULE_ID, "info", f"cdip-m01 {__version__} iniciado", "M01")
@@ -81,10 +101,14 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
             tasks.append(asyncio.create_task(registrar.run_forever()))
         if settings.core_poll_interval_s > 0:
             tasks.append(asyncio.create_task(poll_core_forever()))
+        if settings.metrics_poll_interval_s > 0:
+            tasks.append(asyncio.create_task(poll_metrics_forever()))
         yield
         for task in tasks:
             task.cancel()
         await client.aclose()
+        await collector.aclose()
+        await gateway.aclose()
 
     app = FastAPI(title="CDIP M01 Dashboard", version=__version__, lifespan=lifespan,
                   docs_url="/docs" if settings.environment != "prod" else None, redoc_url=None)
@@ -95,8 +119,11 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
         incoming = request.headers.get("x-correlation-id")
         cid = incoming if incoming and _ID_RE.match(incoming) else f"m01-{uuid.uuid4()}"
         request.state.cid = cid
-        if request.method not in ("GET", "HEAD"):
-            response = JSONResponse({"error": "method not allowed: M01 is read-only", "correlation_id": cid}, 405)
+        v2 = request.url.path.startswith("/api/v2/")
+        if request.method not in ("GET", "HEAD") and not v2:
+            response = JSONResponse({"error": "method not allowed: the public API is read-only", "correlation_id": cid}, 405)
+        elif v2 and not gateway.csrf_ok(request):
+            response = error(request, 403, "csrf")
         else:
             try:
                 response = await call_next(request)
@@ -142,6 +169,10 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
                   "# TYPE cdip_m01_events_buffered gauge", f"cdip_m01_events_buffered {len(events)}",
                   "# HELP cdip_m01_registered M01 registered in M00", "# TYPE cdip_m01_registered gauge",
                   f"cdip_m01_registered {int(registrar.state['status'] == 'registered')}"]
+        for k, v in gateway.counters.items():
+            lines += [f"# TYPE cdip_m01_{k}_total counter", f"cdip_m01_{k}_total {v}"]
+        lines += ["# TYPE cdip_m01_process_max_rss_bytes gauge",
+                  f"cdip_m01_process_max_rss_bytes {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024}"]
         return "\n".join(lines) + "\n"
 
     # ------------------------------------------------------------------ API
@@ -150,7 +181,7 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
         return {"platform": {"name": PLATFORM_NAME, "acronym": PLATFORM_ACRONYM}, "module_id": MODULE_ID,
                 "version": __version__, "started_at": started["at"],
                 "refresh": {"min_s": REFRESH_MIN_S, "max_s": REFRESH_MAX_S, "default_s": settings.refresh_default_s},
-                "capabilities": {"document_upload": False, "agent_execution": False},
+                "capabilities": {"document_upload": False, "agent_execution": False, "administration": bool(settings.iam_url)},
                 "assistant_portal_url": settings.assistant_portal_url}
 
     @app.get("/api/v1/overview")
@@ -179,6 +210,91 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
             except CoreUnavailable:
                 detail = None
         return {"module": entry, "registry": detail}
+
+    # ------------------------------------------------------------------ /api/v2: administrators only
+    @app.exception_handler(AdminFailure)
+    async def _admin_failure(request: Request, e: AdminFailure):
+        resp = error(request, e.status, e.code, e.message)
+        if e.status == 401:
+            gateway.clear_cookie(resp)
+        return resp
+
+    async def body(request: Request, limit: int = 8192) -> dict[str, Any]:
+        raw = await request.body()
+        try:
+            data = json.loads(raw or b"{}") if len(raw) <= limit else None
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise AdminFailure(422, "invalid_request")
+        return data
+
+    @app.post("/api/v2/session/login")
+    async def login(request: Request) -> Response:
+        b = await body(request, 4096)
+        u, pw = b.get("username"), b.get("password")
+        if not isinstance(u, str) or not isinstance(pw, str) or not (0 < len(u) <= 64) or not (0 < len(pw) <= 256):
+            return error(request, 422, "invalid_request", "Indica usuario y contraseña.")
+        return await gateway.login(request, u, pw)
+
+    @app.post("/api/v2/session/logout")
+    async def logout(request: Request) -> Response:
+        return await gateway.logout(request)
+
+    @app.get("/api/v2/session")
+    async def session(request: Request):
+        p, tok = await gateway.admin(request)
+        return await gateway.call(request, "GET", "users/me", tok)
+
+    @app.post("/api/v2/session/password")
+    async def own_password(request: Request):
+        _, tok = await gateway.admin(request)
+        b = await body(request)
+        if set(b) != {"current_password", "new_password"}:
+            return error(request, 422, "invalid_request")
+        return await gateway.call(request, "POST", "users/me/password", tok, json=b)
+
+    @app.get("/api/v2/admin/metrics")
+    async def admin_metrics(request: Request):
+        await gateway.admin(request)
+        return MetricsCollector.public(await collector.collect(request.state.cid))
+
+    @app.get("/api/v2/admin/users")
+    async def admin_users(request: Request):
+        _, tok = await gateway.admin(request)
+        return await gateway.call(request, "GET", "users", tok)
+
+    @app.post("/api/v2/admin/users")
+    async def admin_create_user(request: Request):
+        _, tok = await gateway.admin(request)
+        return await gateway.call(request, "POST", "users", tok, json=await body(request))
+
+    @app.patch("/api/v2/admin/users/{user_id}")
+    async def admin_update_user(request: Request, user_id: str):
+        _, tok = await gateway.admin(request)
+        if not re.fullmatch(r"[0-9a-fA-F-]{36}", user_id):
+            return error(request, 404, "not_found", "El usuario no existe.")
+        return await gateway.call(request, "PATCH", f"users/{user_id}", tok, json=await body(request))
+
+    @app.get("/api/v2/admin/audit")
+    async def admin_audit(request: Request, limit: int = Query(100, ge=1, le=500), before: int | None = Query(None, ge=1)):
+        _, tok = await gateway.admin(request)
+        params = {"limit": limit, **({"before": before} if before else {})}
+        return await gateway.call(request, "GET", "audit", tok, params=params)
+
+    @app.get("/api/v2/admin/events")
+    async def admin_events(request: Request, limit: int = Query(200, ge=1, le=500)):
+        await gateway.admin(request)
+        return {"events": events.latest(limit)}
+
+    @app.get("/api/v2/admin/settings")
+    async def admin_settings(request: Request):
+        await gateway.admin(request)
+        return {"version": __version__, "environment": settings.environment,
+                "refresh": {"min_s": REFRESH_MIN_S, "max_s": REFRESH_MAX_S, "default_s": settings.refresh_default_s},
+                "metrics_poll_interval_s": settings.metrics_poll_interval_s, "core_poll_interval_s": settings.core_poll_interval_s,
+                "sources": {mid: bool(url) for mid, url in settings.sources.items()},
+                "assistant_portal_url": settings.assistant_portal_url, "cookie_secure": settings.cookie_secure}
 
     # ------------------------------------------------------------------ static frontend
     static_root = settings.static_dir.resolve()

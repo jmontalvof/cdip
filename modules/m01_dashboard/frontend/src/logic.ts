@@ -78,7 +78,13 @@ export function pan(view: Viewport, dx: number, dy: number): Viewport {
 // ---------------------------------------------------------------- misc
 export { formatTime } from "./i18n";
 
-export function routeFromHash(hash: string): { view: "dashboard" } | { view: "module"; id: string } {
+export const ADMIN_ROUTES = ["servicios", "almacenamiento", "procesamiento", "ia", "usuarios", "monitorizacion", "auditoria", "configuracion"] as const;
+export type AdminRoute = (typeof ADMIN_ROUTES)[number];
+
+export function routeFromHash(hash: string): { view: "dashboard" } | { view: "module"; id: string } | { view: AdminRoute } {
   const m = /^#\/module\/(M\d{2})$/.exec(hash);
-  return m ? { view: "module", id: m[1] } : { view: "dashboard" };
+  if (m) return { view: "module", id: m[1] };
+  const r = /^#\/([a-z]+)$/.exec(hash);
+  if (r && (ADMIN_ROUTES as readonly string[]).includes(r[1])) return { view: r[1] as AdminRoute };
+  return { view: "dashboard" };
 }

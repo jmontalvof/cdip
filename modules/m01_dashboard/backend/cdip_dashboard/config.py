@@ -15,6 +15,13 @@ MODULE_DIR = Path(__file__).resolve().parents[2]
 REFRESH_MIN_S, REFRESH_MAX_S = 1, 10
 
 
+_SECRET_FILES = {"registration_token_file": "registration_token", "service_token_file": "service_token"}
+
+
+def _cdip_host(host: str) -> bool:
+    return host.startswith("cdip-") or host in ("127.0.0.1", "localhost")
+
+
 class ConfigError(ValueError):
     pass
 
@@ -49,6 +56,20 @@ class DashboardSettings(BaseModel):
     resources_from_cgroup: bool = False
     cgroup_dir: Path = Path("/sys/fs/cgroup")
     events_max: int = Field(default=500, ge=10, le=10000)
+    # ---- administration (CR-0007, phase H): admin sessions through M14 and REAL metrics from every module's stats API,
+    # read with M01's own service identity. Host metrics come from /proc and statvfs (read-only).
+    iam_url: str | None = None
+    repository_url: str | None = None
+    docintel_url: str | None = None
+    vectors_url: str | None = None
+    rag_url: str | None = None
+    service_token: SecretStr | None = None
+    http_timeout_s: float = Field(default=4.0, gt=0, le=60)
+    metrics_poll_interval_s: float = Field(default=2.0, ge=0, le=60)
+    session_cookie: str = Field(default="cdip_admin_session", pattern=r"^[a-z_]{4,32}$")
+    cookie_secure: bool = False
+    proc_dir: Path = Path("/proc")
+    disk_path: Path = Path("/")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     @field_validator("bind_host")
@@ -79,6 +100,17 @@ class DashboardSettings(BaseModel):
             raise ValueError(f"assistant_portal_url must be a loopback http(s) origin: {v!r}")
         return v.rstrip("/")
 
+    @field_validator("iam_url", "repository_url", "docintel_url", "vectors_url", "rag_url")
+    @classmethod
+    def _service_url(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        parts = urlsplit(v)
+        if parts.scheme not in ("http", "https") or parts.username or parts.password or parts.path not in ("", "/") \
+                or not _cdip_host(parts.hostname or ""):
+            raise ValueError(f"service URL must be a CDIP service or loopback: {v!r}")
+        return v.rstrip("/")
+
     @field_validator("registration_token")
     @classmethod
     def _token(cls, v: SecretStr | None) -> SecretStr | None:
@@ -94,24 +126,38 @@ class DashboardSettings(BaseModel):
             raise ValueError("non-loopback bind_host requires allow_non_loopback_bind=true (container only)")
         if self.self_register and self.registration_token is None:
             raise ValueError("self_register requires a registration token (CDIP_M01_REGISTRATION_TOKEN_FILE)")
+        if any(self.sources.values()) or self.iam_url:
+            if self.service_token is None or len(self.service_token.get_secret_value()) < 32:
+                raise ValueError("module URLs require a service token of at least 32 characters (CDIP_M01_SERVICE_TOKEN_FILE)")
         return self
+
+    @property
+    def sources(self) -> dict[str, str | None]:
+        """Stats providers by module ID (M00 data comes from core_url)."""
+        return {"M03": self.repository_url, "M04": self.docintel_url, "M05": self.vectors_url, "M07": self.rag_url,
+                "M14": self.iam_url}
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "DashboardSettings":
         env = os.environ if env is None else env
         data: dict[str, object] = {}
+        files: dict[str, str] = {}
         for key, value in env.items():
             if not key.startswith(ENV_PREFIX):
                 continue
             field = key[len(ENV_PREFIX):].lower()
-            if field == "registration_token_file":
+            if field in _SECRET_FILES:
+                files[_SECRET_FILES[field]] = value
                 continue
             if field not in cls.model_fields:
                 raise ConfigError(f"unknown configuration variable {key}")
             data[field] = value
-        token_file = env.get(ENV_PREFIX + "REGISTRATION_TOKEN_FILE")
-        if token_file and "registration_token" not in data:
-            data["registration_token"] = Path(token_file).read_text(encoding="utf-8").strip()
+        try:
+            for field, path in files.items():
+                if field not in data:
+                    data[field] = Path(path).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ConfigError(f"cannot read secret file: {type(exc).__name__}") from exc
         try:
             return cls(**data)
         except ValueError as exc:

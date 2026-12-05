@@ -3,11 +3,12 @@ manifest_version: 1
 id: M01
 slug: dashboard
 name: Dashboard
-version: 0.1.0
+version: 0.2.0
 description: >-
-  Read-only operational dashboard of CDIP. Consumes M00 exclusively through its HTTP API v1
-  and versioned contracts. Never fabricates metrics: indicators without an authorised source
-  are reported as NOT_IMPLEMENTED or UNAVAILABLE.
+  Administration panel of CDIP (CR-0007, phase H). Public read-only status from M00's API v1, and an
+  administrators-only area (M14 sessions) with REAL metrics from every module's stats contract, the
+  modules' /metrics and the host (/proc, statvfs), user management and the audit trail. Never
+  fabricates metrics: a source that does not answer is reported as UNAVAILABLE.
 criticality: medium
 package: cdip_dashboard
 runtime:
@@ -29,10 +30,20 @@ contracts:
     - core.module-manifest@^1.0
     - core.lifecycle-command@^1.0
     - core.execution-context@^1.0
+    - documents.stats@^1.0
+    - docintel.stats@^1.0
+    - vectors.stats@^1.0
+    - rag.stats@^1.0
+    - iam.stats@^1.0
+    - iam.introspection@^1.0
+    - iam.user@^1.0
+    - iam.audit-event@^1.0
 capabilities:
   - dashboard.overview
   - dashboard.events
   - dashboard.ui
+  - dashboard.administration
+  - dashboard.metrics
 events:
   publishes: []
   subscribes: []

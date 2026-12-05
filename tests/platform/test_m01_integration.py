@@ -81,7 +81,7 @@ def core_settings(tmp_path: Path, m01_status: str, core_port: int) -> CoreSettin
 def dashboard_settings(core_url: str, m01_port: int, static_dir: Path) -> DashboardSettings:
     return DashboardSettings(environment="test", core_url=core_url, public_base_url=f"http://127.0.0.1:{m01_port}",
                              self_register=True, registration_token=TOKEN, registration_interval_s=1,
-                             static_dir=static_dir, cache_ttl_s=0, log_level="ERROR")
+                             static_dir=static_dir, cache_ttl_s=0, metrics_poll_interval_s=0, log_level="ERROR")
 
 
 def wait_for(predicate, timeout=10.0):
@@ -100,24 +100,28 @@ def test_m01_registers_in_real_m00_and_becomes_healthy(tmp_path, static_dir):
          Served(create_dashboard(dashboard_settings(core.url, m01_port, static_dir)), m01_port) as m01:
         wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M01").status_code == 200)
         record = httpx.get(f"{core.url}/api/v1/modules/M01").json()
-        assert record["source"] == "self-registration" and record["issues"] == []
+        # Only M00 and M01 run here: the stats/identity contracts M01 consumes (phase H) are reported as unresolved,
+        # which keeps M01 out of RUNNING in this test; on the deployed platform every provider is registered.
+        assert record["source"] == "self-registration"
+        assert {i.split()[-1] for i in record["issues"]} == {"documents.stats@^1.0", "docintel.stats@^1.0", "vectors.stats@^1.0",
+                                                             "rag.stats@^1.0", "iam.stats@^1.0", "iam.introspection@^1.0",
+                                                             "iam.user@^1.0", "iam.audit-event@^1.0"}
         assert record["manifest"]["package"] == "cdip_dashboard"
         contracts = {c["name"]: c["owner"] for c in httpx.get(f"{core.url}/api/v1/contracts").json()["contracts"]}
         assert contracts["dashboard.overview"] == "M01" and contracts["dashboard.event"] == "M01"
-        # M00 probes M01's readiness (core.health-report) and promotes it to running.
-        def m01_healthy():
+        def m01_processing():
             ov = httpx.get(f"{m01.url}/api/v1/overview", timeout=10).json()
-            return ov if next(m for m in ov["modules"] if m["id"] == "M01")["visual_status"] == "HEALTHY" else None
-        ov = wait_for(m01_healthy, timeout=15)
+            return ov if next(m for m in ov["modules"] if m["id"] == "M01")["visual_status"] == "PROCESSING" else None
+        ov = wait_for(m01_processing, timeout=15)
         assert list(Draft202012Validator(OVERVIEW_SCHEMA).iter_errors(ov)) == []
         status = {m["id"]: m["visual_status"] for m in ov["modules"]}
-        assert status["M00"] == "HEALTHY" and status["M01"] == "HEALTHY"
+        assert status["M00"] == "HEALTHY" and status["M01"] == "PROCESSING"  # never shown healthy with unresolved issues
         # Expected state derived from the REAL catalog (CR-0004 activates M02): planned -> NOT_IMPLEMENTED;
         # implemented but not running in this test -> DEGRADED ("implementado pero no registrado"). Never HEALTHY.
         catalog = {m["id"]: m["status"] for m in yaml.safe_load((CORE_DIR / "config/module_catalog.yaml").read_text())["modules"]}
         for mid in [m for m in catalog if m not in ("M00", "M01")]:  # CR-0007: 8-module catalog
             assert status[mid] == ("NOT_IMPLEMENTED" if catalog[mid] == "planned" else "DEGRADED"), mid
-        assert httpx.get(f"{core.url}/api/v1/modules/M01").json()["state"] == "running"
+        assert httpx.get(f"{core.url}/api/v1/modules/M01").json()["state"] == "starting"
         assert ov["registration"]["status"] == "registered"
         assert httpx.get(f"{core.url}/api/v1/integration/safety").json()["mode"] == "fail_closed"
 
@@ -145,6 +149,7 @@ def test_m01_isolated_from_m00_failure_and_reregisters_after_restart(tmp_path, s
             with Served(create_core(settings), core_port) as core:
                 wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M01").status_code == 200, timeout=15)
                 assert httpx.get(f"{m01.url}/api/v1/overview").json()["core"]["reachable"] is True
+            httpx.get(f"{m01.url}/api/v1/overview")  # CR-0005: an isolated failure is not yet an outage
             ov = httpx.get(f"{m01.url}/api/v1/overview").json()
             assert ov["core"]["reachable"] is False and httpx.get(f"{m01.url}/health/live").status_code == 200
         types = {e["type"] for e in httpx.get(f"{m01.url}/api/v1/events?limit=500").json()["events"]}
