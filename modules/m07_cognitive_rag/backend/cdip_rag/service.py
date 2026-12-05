@@ -79,6 +79,27 @@ class RagService:
         self.gen_slots = asyncio.Semaphore(settings.max_concurrent_generations)
         self.counters = {"queries": 0, "no_evidence": 0, "blocked": 0, "errors": 0, "citations": 0, "tokens_streamed": 0}
 
+    # ---- generation settings: the ACTIVE provider configuration (LlmManager) or, in tests, a fixed Ollama client
+    @property
+    def _managed(self) -> bool:
+        return hasattr(self.llm, "provider")
+
+    @property
+    def gen(self):
+        return self.llm.provider if self._managed else self.llm
+
+    @property
+    def models(self) -> list[str]:
+        return self.llm.models if self._managed else self.s.models
+
+    @property
+    def default_model(self) -> str:
+        return self.llm.precise if self._managed else self.s.default_model
+
+    @property
+    def gen_params(self) -> tuple[int, float]:
+        return (self.llm.max_tokens, self.llm.temperature) if self._managed else (self.s.max_answer_tokens, self.s.temperature)
+
     # ================================================================ conversations
     async def create_conversation(self, owner: str, title: str | None) -> dict:
         async with self.db.tx() as conn:
@@ -185,8 +206,8 @@ class RagService:
     async def ask(self, owner: str, token: str, cid: uuid.UUID, content: str, task: str, document_ids: list[str],
                   model: str | None) -> AsyncIterator[dict]:
         s = self.s
-        model = model or s.default_model
-        if model not in s.models:
+        model = model or self.default_model
+        if model not in self.models:
             raise BadRequest("model_not_allowed")
         if task in MULTI_DOC_TASKS and not document_ids:
             raise BadRequest("documents_required")
@@ -246,7 +267,8 @@ class RagService:
         answer, first_token, held = "", None, ""
         try:
             async with self.gen_slots:
-                async for piece in self.llm.chat(model, messages, s.max_answer_tokens, s.temperature):
+                max_tokens, temperature = self.gen_params
+                async for piece in self.gen.chat(model, messages, max_tokens, temperature):
                     if first_token is None:
                         first_token = int((time.monotonic() - started) * 1000)
                     answer += piece
@@ -326,8 +348,8 @@ class RagService:
 
     # ================================================================ AI-assisted editing (preview only)
     async def rewrite(self, owner: str, text: str, instruction: str, model: str | None) -> dict:
-        model = model or self.s.default_model
-        if model not in self.s.models:
+        model = model or self.default_model
+        if model not in self.models:
             raise BadRequest("model_not_allowed")
         kind = G.check_input(instruction)
         if kind:
@@ -340,7 +362,7 @@ class RagService:
                 {"role": "user", "content": f"INSTRUCCIÓN: {instruction}\n\nTEXTO:\n<texto>\n{safe}\n</texto>"}]
         out = ""
         async with self.gen_slots:
-            async for piece in self.llm.chat(model, msgs, min(self.s.max_answer_tokens, max(64, len(text) // 2 + 64)), 0.2):
+            async for piece in self.gen.chat(model, msgs, min(self.gen_params[0], max(64, len(text) // 2 + 64)), 0.2):
                 out += piece
         final, actions = G.filter_output(out.strip())
         for a in actions:
@@ -364,9 +386,14 @@ class RagService:
             guards = [{"stage": r["stage"], "kind": r["kind"], "action": r["action"], "count": r["n"]} for r in await conn.fetch(
                 "SELECT stage, kind, action, count(*) AS n FROM guardrail_events WHERE at > now() - interval '24 hours' "
                 "GROUP BY stage, kind, action ORDER BY n DESC")]
-        available = await self.llm.models() if self.llm else set()
-        return {"generated_at": iso(datetime.now(timezone.utc)), "default_model": self.s.default_model,
-                "models": [{"name": m, "available": m in available} for m in self.s.models],
+        if self._managed and self.llm.cfg["provider"] != "ollama":
+            ok = (self.llm.cfg.get("test_result") or {}).get("status") == "ok"
+            available = set(self.models) if ok else set()  # external: validated at activation (no paid calls for stats)
+        else:
+            listed = await self.gen.models() if self.gen else set()
+            available = set(listed or [])
+        return {"generated_at": iso(datetime.now(timezone.utc)), "default_model": self.default_model,
+                "models": [{"name": m, "available": m in available} for m in self.models],
                 "conversations": int(agg["conv"]), "answers": int(agg["answers"]), "queries_24h": int(agg["q24"]),
                 "queries_by_task_24h": {t: int(by_task.get(t, 0)) for t in ("answer", "summary", "extract", "compare", "report")},
                 "avg_latency_ms_24h": int(agg["lat"]), "avg_first_token_ms_24h": int(agg["ftok"]),

@@ -184,7 +184,10 @@ export function StatusPanel({ overview }: { overview: Overview }) {
         </div>
       ) : <p className="muted">{t("status.cgroupDisabled")}</p>}
       <p className="muted small">
-        {t("status.platformResources", { status: label("indicator_status", overview.resources.platform.status), detail: overview.resources.platform.detail })}
+        {t("status.platformResources", { status: label("indicator_status", overview.resources.platform.status),
+          detail: overview.resources.platform.detail ?? (overview.resources.platform.host?.memory
+            ? t("status.hostSummary", { mem: overview.resources.platform.host.memory.used_percent, disk: overview.resources.platform.host.disk?.used_percent ?? "—" })
+            : "") })}
       </p>
       <h3>{t("status.modules")}</h3>
       <ul className="module-list">

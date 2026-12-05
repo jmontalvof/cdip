@@ -6,7 +6,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m07_cognitive_rag/Dockerfile
-    image: cdip-m07:0.1.0
+    image: cdip-m07:0.2.0
     container_name: cdip-m07
     hostname: cdip-m07
     environment:
@@ -26,6 +26,8 @@ services:
       CDIP_M07_VECTORS_URL: http://cdip-m05:8000
       CDIP_M07_OLLAMA_URL: http://cdip-ollama:11434
       CDIP_M07_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m07
+      # Key that encrypts LLM provider credentials stored from M01 «Motor de IA» (never in Git or in the database).
+      CDIP_M07_LLM_KEY_FILE: /run/secrets/cdip_m07_llm_key
       CDIP_M07_DEFAULT_MODEL: qwen2.5:7b
       CDIP_M07_ALLOWED_MODELS: qwen2.5:7b,qwen2.5:1.5b
       CDIP_M07_LLM_THREADS: "8"
@@ -35,6 +37,7 @@ services:
       - cdip_registration_token
       - cdip_m07_db_password
       - cdip_service_token_m07
+      - cdip_m07_llm_key
     networks:
       - cdip-net
       - cdip-data-internal
@@ -79,3 +82,5 @@ secrets:
     file: ../../secrets/cdip_m07_db_password
   cdip_service_token_m07:
     file: ../../secrets/cdip_service_token_m07
+  cdip_m07_llm_key:
+    file: ../../secrets/cdip_m07_llm_key

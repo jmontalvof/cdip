@@ -1,6 +1,7 @@
 // Same-origin client for the M01 backend. The browser never talks to M00 directly.
 import { t } from "./i18n";
-import type { AdminSettings, AdminUser, AuditEvent, DashboardEvent, IamUser, ModuleDetailResponse, Overview, PlatformMetrics } from "./types";
+import type { AdminSettings, AdminUser, AuditEvent, DashboardEvent, IamUser, LlmCandidate, LlmConfigResponse, LlmConfigView, LlmHistory,
+  LlmTest, ModuleDetailResponse, Overview, PlatformMetrics } from "./types";
 
 const TIMEOUT_MS = 8000;
 
@@ -39,9 +40,9 @@ export class ApiError extends Error {
 }
 export const UNAUTHENTICATED_EVENT = "cdip:admin-unauthenticated";
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, timeoutMs = 15000): Promise<T> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const headers: Record<string, string> = { "X-Correlation-ID": correlationId(), Accept: "application/json" };
   if (method !== "GET") headers["X-CDIP-Request"] = "1";
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -77,4 +78,12 @@ export const admin = {
   audit: (limit = 200, before?: number) => call<{ items: AuditEvent[] }>("GET", `/api/v2/admin/audit?limit=${limit}${before ? `&before=${before}` : ""}`),
   events: () => call<{ events: DashboardEvent[] }>("GET", "/api/v2/admin/events?limit=300"),
   settings: () => call<AdminSettings>("GET", "/api/v2/admin/settings"),
+  // «Motor de IA» (real inference on CPU can take minutes: long timeouts)
+  aiConfig: () => call<LlmConfigResponse>("GET", "/api/v2/admin/ai/config"),
+  aiHistory: () => call<LlmHistory>("GET", "/api/v2/admin/ai/history?limit=15"),
+  aiModels: (c: LlmCandidate) => call<{ listable: boolean; models: string[]; status?: string; message?: string }>("POST", "/api/v2/admin/ai/models", c, 70000),
+  aiTest: (c: LlmCandidate) => call<LlmTest>("POST", "/api/v2/admin/ai/test", c, 1250000),
+  aiActivate: (c: LlmCandidate, confirm_external: boolean) =>
+    call<{ activated: boolean; result: LlmTest; active: LlmConfigView; message: string }>("POST", "/api/v2/admin/ai/activate", { ...c, confirm_external }, 1250000),
+  aiRollback: () => call<{ restored: boolean; result: LlmTest; active: LlmConfigView; message: string }>("POST", "/api/v2/admin/ai/rollback", undefined, 1250000),
 };

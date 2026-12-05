@@ -165,6 +165,28 @@ class AdminGateway:
         self.clear_cookie(resp)
         return resp
 
+    async def call_rag(self, request: Request, method: str, path: str, tok: str, timeout: float = 30, **kw) -> Response:
+        """LLM provider administration in M07 («Motor de IA») with the admin's own token (M07 authorises and audits)."""
+        if not self.s.rag_url:
+            return error(request, 503, "rag_unavailable", "El motor de IA no está configurado en el panel.")
+        try:
+            r = await self.client.request(method, f"{self.s.rag_url}/api/v1/{path}", headers=self._auth(request, tok),
+                                          timeout=timeout, **kw)
+        except httpx.HTTPError:
+            return error(request, 503, "rag_unavailable", "El motor de IA no responde.")
+        if r.status_code >= 400:
+            if r.status_code < 500:  # validation/confirmation messages of M07 are Spanish and safe to show
+                try:
+                    e = r.json().get("error", {})
+                    if isinstance(e.get("message"), str) and not _INTERNAL.search(e["message"]):
+                        return error(request, r.status_code, str(e.get("code") or "invalid_request")[:64], e["message"])
+                except (ValueError, AttributeError):
+                    pass
+            return self.relay(request, r) if r.status_code < 500 else error(request, 503, "rag_unavailable", "El motor de IA no responde.")
+        if method != "GET":
+            self.counters["admin_actions"] += 1
+        return JSONResponse(r.json(), r.status_code)
+
     async def call(self, request: Request, method: str, path: str, tok: str, **kw) -> Response:
         """Identity administration with the admin's own token (M14 authorises and audits)."""
         try:

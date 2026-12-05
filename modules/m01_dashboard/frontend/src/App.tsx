@@ -87,7 +87,7 @@ function Panel({ user, theme, setTheme, onLogout }: { user: AdminUser; theme: Th
   const menuCurrent = route.view === "dashboard" ? "" : route.view === "module" ? "servicios" : route.view;
 
   return (
-    <div className={`app ${sidebarOpen ? "" : "sidebar-collapsed"}`} data-testid="app" data-refresh={refresh}
+    <div className={`app ${sidebarOpen ? "" : "sidebar-collapsed"} ${eventsOpen ? "events-open" : ""}`} data-testid="app" data-refresh={refresh}
          data-paused={paused ? "true" : "false"} data-tick={tick} data-route={route.view}>
       <TopBar overview={overview} theme={theme} onTheme={setTheme} refresh={refresh}
               onRefresh={(s) => setRefresh(clampRefresh(s))} paused={paused} onPause={() => setPaused((p) => !p)}
@@ -103,11 +103,12 @@ function Panel({ user, theme, setTheme, onLogout }: { user: AdminUser; theme: Th
         {!overview && !error && <div className="banner" data-testid="loading">{t("app.loading")}</div>}
         {overview && route.view === "dashboard" && (
           <>
-            <IndicatorCards indicators={overview.indicators} />
+            {/* The module graph comes first so it is always fully visible, also with the events panel open */}
             <div className="main-grid">
               <ModuleGraph modules={overview.modules} onSelect={(id) => navigate(`#/module/${id}`)} />
               <StatusPanel overview={overview} />
             </div>
+            <IndicatorCards indicators={overview.indicators} />
           </>
         )}
         {overview && route.view === "module" && currentModule && (

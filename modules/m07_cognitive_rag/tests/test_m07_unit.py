@@ -183,7 +183,7 @@ def test_llm_streaming_parse_and_errors():
 def test_contracts_examples_and_manifest():
     schemas = {json.loads(Path(p).read_text())["x-cdip-contract"]["name"]: json.loads(Path(p).read_text())
                for p in glob.glob(str(MODULE_DIR / "contracts/rag/v1/*.schema.json"))}
-    assert sorted(schemas) == ["rag.conversation", "rag.diff", "rag.message", "rag.stats", "rag.stream-event"]
+    assert sorted(schemas) == ["rag.conversation", "rag.diff", "rag.llm-config", "rag.llm-test", "rag.message", "rag.stats", "rag.stream-event"]
     provides = {f"{c['name']}@{c['version']}" for c in yaml.safe_load((MODULE_DIR / "module.yaml").read_text())["contracts"]["provides"]}
     assert provides == {f"{n}@1.0.0" for n in schemas}
     for name, sc in schemas.items():

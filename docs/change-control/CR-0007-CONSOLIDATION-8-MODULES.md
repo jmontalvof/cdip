@@ -231,3 +231,17 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
   datos reales, alta/desactivación de usuario, auditoría, API cerrada sin sesión); aislamiento M01 (M00 parado) 18/18.
 - **Regresión:** `validate.sh` 537 passed, 6/6 PASS (recursos ajenos sin cambios); E2E M03 5/5, M04 8/8, M05 4/4,
   M07 9/9, M02 12/12; aislamiento M02 correcto.
+
+### Ampliación — Proveedor de LLM configurable desde M01 (2026-12-05)
+
+- **M07 0.2.0** (ADR-026): adaptadores Ollama/OpenAI/Azure OpenAI/Anthropic/Bedrock (SigV4)/Gemini/compatibles con
+  OpenAI; configuración versionada (migración `0002_llm_config`: `llm_configs`, `llm_config_events`); credenciales
+  cifradas (Fernet, secreto `cdip_m07_llm_key`); prueba real con latencia; activación en caliente con vuelta atrás;
+  confirmación obligatoria para proveedores externos; auditoría en M07 y M14; contratos `rag.llm-config@1.0.0` y
+  `rag.llm-test@1.0.0`; se excluyen los modelos de embeddings de la lista; re-registro en M00 al cambiar de versión.
+- **M01 0.3.0:** panel «Proveedor del modelo de lenguaje» en Motor de IA; proxy `/api/v2/admin/ai/*` con el token del
+  administrador; el grafo de módulos ya no queda tapado por el panel de eventos.
+- **Fallo encontrado por las pruebas y corregido:** la política anti-SSRF dejaba pasar IP literales en el endpoint
+  (`PolicyError` heredaba de `ValueError` y se capturaba); solo las frenaba la resolución DNS.
+- Los proveedores externos no se han validado con credenciales reales (no se han facilitado): sus adaptadores se
+  prueban con el formato de cada API y quedan **pendientes de validación** con credenciales.

@@ -1,0 +1,16 @@
+{
+  "status": "ok",
+  "message": "Conexión verificada con inferencia real.",
+  "tested_at": "2026-12-05T10:00:00Z",
+  "external": false,
+  "models": [
+    {
+      "model": "qwen2.5:7b",
+      "role": "precise",
+      "ok": true,
+      "latency_ms": 2100,
+      "first_token_ms": 1900,
+      "sample": "OK"
+    }
+  ]
+}

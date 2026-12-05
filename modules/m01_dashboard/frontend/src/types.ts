@@ -48,7 +48,7 @@ export interface Overview {
   services: { overall: string; registered: number; probed: number; not_deployed: number; by_status: Record<string, number> } | null;
   resources: {
     self: { memory_bytes: number; memory_limit_bytes: number | null; cpu_percent: number | null; pids: number | null; source: string } | null;
-    platform: { status: string; detail: string };
+    platform: { status: string; detail?: string; host?: { memory: { used_percent: number } | null; disk: { used_percent: number | null } | null } };
   };
   refresh: { min_s: 1; max_s: 10; default_s: number };
 }
@@ -105,4 +105,22 @@ export interface AdminSettings {
   version: string; environment: string; refresh: { min_s: number; max_s: number; default_s: number };
   metrics_poll_interval_s: number; core_poll_interval_s: number; sources: Record<string, boolean>;
   assistant_portal_url: string | null; cookie_secure: boolean;
+}
+
+// ---------------------------------------------------------------- «Motor de IA»: LLM provider configuration (M07)
+export type LlmProviderId = "ollama" | "openai" | "azure_openai" | "anthropic" | "bedrock" | "gemini" | "openai_compatible";
+export interface LlmProviderInfo { id: LlmProviderId; label: string; default_endpoint: string; credentials: string[]; extra: string[]; can_list_models: boolean; external: boolean }
+export interface LlmTestModel { model: string; role: "fast" | "precise"; ok: boolean; latency_ms?: number; first_token_ms?: number; sample?: string; error?: string }
+export interface LlmTest { status: "ok" | "error" | "pending_validation"; message: string; tested_at: string; external?: boolean; models: LlmTestModel[] }
+export interface LlmConfigView {
+  id: number | null; provider: LlmProviderId; provider_label: string; endpoint: string; fast_model: string; precise_model: string;
+  temperature: number; max_tokens: number; timeout_s: number; extra: Record<string, string>; credentials_configured: string[];
+  external: boolean; external_confirmed_by: string | null; external_confirmed_at: string | null; status: string;
+  created_by: string | null; created_at: string | null; test_result: Partial<LlmTest>;
+}
+export interface LlmConfigResponse { active: LlmConfigView; vault_available: boolean; providers: LlmProviderInfo[]; embeddings: { managed_by: string; note: string } }
+export interface LlmHistory { configs: LlmConfigView[]; events: { seq: number; at: string; actor: string; action: string; outcome: string; config_id: number | null; detail: Record<string, unknown> }[] }
+export interface LlmCandidate {
+  provider: LlmProviderId; endpoint?: string; fast_model: string; precise_model: string; temperature: number; max_tokens: number;
+  timeout_s: number; extra: Record<string, string>; credentials: Record<string, string>;
 }

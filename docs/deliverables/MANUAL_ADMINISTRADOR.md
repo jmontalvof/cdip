@@ -52,6 +52,23 @@ El administrador inicial es `admin`; su contraseña está en el servidor en `/op
 La pantalla se actualiza sola cada 1 a 10 segundos (configurable, con pausa). Si una fuente no responde, se indica
 «no responde» y no se muestra ningún valor estimado.
 
+## 3b. Cambiar el proveedor del modelo de lenguaje (Motor de IA)
+
+1. Menú **Motor de IA** → «Proveedor del modelo de lenguaje». Arriba se indica la configuración activa.
+2. Elige el proveedor. **Ollama (local)** es el predeterminado y no envía nada fuera del servidor.
+3. Revisa el endpoint (se propone el oficial), escribe las credenciales (para Azure, la versión de API; para AWS Bedrock,
+   la región, el ID de clave de acceso y la clave secreta). Las credenciales se guardan cifradas y no se vuelven a
+   mostrar; para conservarlas, deja el campo vacío.
+4. «Consultar modelos disponibles» (si el proveedor lo permite) y escribe el **modelo preciso** y el **modelo rápido**.
+   Ajusta la temperatura, el máximo de tokens y el tiempo máximo.
+5. «Probar conexión»: hace una inferencia real con los dos modelos y muestra la latencia. Sin credenciales verás
+   «pendiente de validación».
+6. «Guardar y activar». Si el proveedor es externo, marca antes la confirmación de que el contenido de los documentos se
+   enviará fuera de la plataforma. La activación vuelve a probar la configuración; si falla, **se mantiene la anterior**.
+   No hace falta reiniciar nada y los documentos no se reindexan (los embeddings no cambian).
+7. «Restaurar la configuración anterior» vuelve a la versión previa (tras probarla). Todo queda en el historial y en la
+   auditoría.
+
 ## 4. Gestión de usuarios
 
 - Roles: **Administrador** (panel y gestión) y **Usuario** (portal: sus documentos y conversaciones).

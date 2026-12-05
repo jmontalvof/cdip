@@ -25,6 +25,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import MODULE_ID, __version__
+from . import providers as P
+from .llmconfig import LlmConfigIn, LlmError, LlmManager
 from .clients import LLM, ModuleClient, UpstreamUnavailable
 from .config import RagSettings
 from .core_client import CoreClient, CoreUnavailable
@@ -85,6 +87,10 @@ class DiffRequest(BaseModel):
     b: VersionRef
 
 
+class LlmActivateIn(LlmConfigIn):
+    confirm_external: bool = False
+
+
 class Rewrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=4000)
@@ -104,7 +110,8 @@ def now_iso() -> str:
 
 def create_app(settings: RagSettings | None = None, *, client: CoreClient | None = None, introspector: Introspector | None = None,
                repository: ModuleClient | None = None, docintel: ModuleClient | None = None, vectors: ModuleClient | None = None,
-               llm: LLM | None = None, probe_transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
+               llm: LLM | None = None, probe_transport: httpx.AsyncBaseTransport | None = None,
+               llm_transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     settings = settings or RagSettings.from_env()
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
@@ -123,10 +130,13 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
         docintel = ModuleClient("docintel", settings.docintel_url, settings.http_timeout_s)
     if vectors is None and settings.vectors_url:
         vectors = ModuleClient("vectors", settings.vectors_url, settings.http_timeout_s)
-    if llm is None and settings.ollama_url:
-        llm = LLM(settings.ollama_url, settings.llm_threads, settings.llm_ctx, settings.llm_timeout_s)
     registrar = Registrar(settings, client)
     db = Database(settings)
+    manager: LlmManager | None = None
+    if llm is None and settings.ollama_url:
+        # Provider-independent generation (admin «Motor de IA» in M01); local Ollama is the default and bootstrap.
+        manager = LlmManager(settings, db, transport=llm_transport)
+        llm = manager
     svc = RagService(settings, db, repository, docintel, vectors, llm)
     upstreams = {"vectors": settings.vectors_url, "docintel": settings.docintel_url, "repository": settings.repository_url}
     state: dict[str, Any] = {"core_reachable": False, "models": set(), "upstreams": {k: None for k in upstreams}}
@@ -134,9 +144,23 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
     started = time.time()
     prober = httpx.AsyncClient(timeout=3, trust_env=False, transport=probe_transport, limits=httpx.Limits(keepalive_expiry=2.0))
 
+    async def load_llm_forever():
+        while manager is not None and not manager.loaded:
+            try:
+                await manager.load()
+            except Exception as exc:  # database not ready yet: the bootstrap (local Ollama) keeps serving
+                log.info("LLM configuration not loaded yet: %s", type(exc).__name__)
+            if not manager.loaded:
+                await asyncio.sleep(max(1.0, settings.db_retry_interval_s))
+
     async def probe_forever():
         while True:
-            state["models"] = await llm.models() if llm else set()
+            gen = svc.gen
+            if manager is not None and manager.cfg["provider"] != "ollama":
+                # external providers are not probed periodically (cost, privacy): validated at activation
+                state["models"] = set(svc.models) if (manager.cfg.get("test_result") or {}).get("status") == "ok" else set()
+            else:
+                state["models"] = set(await gen.models() or []) if gen else set()
             for name, url in upstreams.items():
                 if url:
                     try:
@@ -160,6 +184,8 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
     async def lifespan(_: FastAPI):
         log.info("cdip-m07 %s started (default model %s)", __version__, settings.default_model)
         tasks = [asyncio.create_task(db.run_forever())]
+        if manager is not None:
+            tasks.append(asyncio.create_task(load_llm_forever()))
         if settings.probe_interval_s > 0:
             tasks.append(asyncio.create_task(probe_forever()))
         if settings.self_register:
@@ -173,7 +199,7 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
         await db.close()
         await client.aclose()
         await prober.aclose()
-        for c in (introspector, repository, docintel, vectors, llm):
+        for c in (introspector, repository, docintel, vectors, svc.gen):
             if c is not None:
                 await c.aclose()
 
@@ -256,12 +282,12 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
     @app.get("/health/ready")
     async def ready():
         db_ok = await db.ping() if db.pool is not None else False
-        missing = [m for m in settings.models if m not in state["models"]]
+        missing = [m for m in svc.models if m not in state["models"]]
 
         def chk(name, ok, yes, no):
             return {"name": name, "status": "ok" if ok else ("down" if name == "database" else "degraded"), "detail": yes if ok else no}
         checks = [chk("database", db_ok, "base de datos accesible", f"base de datos no accesible ({db.last_error})"),
-                  chk("llm", not missing, "modelos locales disponibles", f"modelos no disponibles: {', '.join(missing)}"),
+                  chk("llm", not missing, f"modelos disponibles ({provider_label()})", f"modelos no disponibles: {', '.join(missing)}"),
                   chk("guardrails", True, "controles deterministas activos", ""),
                   chk("identity", introspector is not None, "identidad configurada", "sin servicio de identidad")]
         names = {"vectors": "motor vectorial", "docintel": "inteligencia documental", "repository": "repositorio documental"}
@@ -285,11 +311,76 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
         return "\n".join(lines) + "\n"
 
     # ---------------------------------------------------------------- API
+    def provider_label() -> str:
+        return P.PROVIDERS[manager.cfg["provider"]]["label"] if manager is not None else "Ollama (local)"
+
     @app.get("/api/v1/models")
     async def models(request: Request):
         await principal(request)
-        return {"default": settings.default_model,
-                "items": [{"name": m, "label": MODEL_LABELS.get(m, m), "available": m in state["models"]} for m in settings.models]}
+        if manager is None:
+            return {"default": settings.default_model,
+                    "items": [{"name": m, "label": MODEL_LABELS.get(m, m), "available": m in state["models"]} for m in settings.models]}
+        items = []
+        for m in manager.models:
+            role = "Preciso" if m == manager.precise else "Rápido"
+            if manager.fast == manager.precise:
+                role = "Preciso y rápido"
+            items.append({"name": m, "label": f"{role} ({m})", "available": m in state["models"]})
+        return {"default": manager.precise, "items": items}
+
+    # ---------------------------------------------------------------- LLM provider administration (M01 «Motor de IA»)
+    async def admin(request: Request) -> str:
+        p, _ = await principal(request)
+        if p.is_service or p.role != "ADMINISTRADOR":
+            raise ApiError(403, "forbidden")
+        return f"{p.username} ({p.subject})" if p.username else p.subject  # readable author, unique subject kept
+
+    def mgr() -> LlmManager:
+        if manager is None:
+            raise ApiError(503, "upstream_unavailable")
+        return manager
+
+    def llm_error(request: Request, e: LlmError) -> JSONResponse:
+        return JSONResponse({"error": {"code": e.code, "message": e.message, "correlation_id": request.state.cid}}, e.status)
+
+    @app.exception_handler(LlmError)
+    async def _llm(request: Request, e: LlmError):
+        return llm_error(request, e)
+
+    @app.get("/api/v1/llm/config")
+    async def llm_config(request: Request):
+        await admin(request)
+        m = mgr()
+        return {"active": m.public(), "vault_available": m.vault.available, "embeddings": {
+                    "managed_by": "M05", "note": "El modelo de embeddings no forma parte de esta configuración: cambiar el LLM no reindexa."},
+                "providers": [{"id": k, "label": v["label"], "default_endpoint": v["endpoint"], "credentials": v["credentials"],
+                               "extra": v["extra"], "can_list_models": v["list"], "external": k != "ollama"} for k, v in P.PROVIDERS.items()]}
+
+    @app.get("/api/v1/llm/history")
+    async def llm_history(request: Request, limit: int = Query(20, ge=1, le=100)):
+        await admin(request)
+        return await mgr().history(limit)
+
+    @app.post("/api/v1/llm/models")
+    async def llm_models(request: Request, body: LlmConfigIn):
+        await admin(request)
+        return await mgr().list_models(body)
+
+    @app.post("/api/v1/llm/test")
+    async def llm_test(request: Request, body: LlmConfigIn):
+        actor = await admin(request)
+        return await mgr().test(body, actor, request.state.cid)
+
+    @app.post("/api/v1/llm/activate")
+    async def llm_activate(request: Request, body: LlmActivateIn):
+        actor = await admin(request)
+        cfg = LlmConfigIn(**body.model_dump(exclude={"confirm_external"}))
+        return await mgr().activate(cfg, actor, body.confirm_external, request.state.cid)
+
+    @app.post("/api/v1/llm/rollback")
+    async def llm_rollback(request: Request):
+        actor = await admin(request)
+        return await mgr().rollback(actor, request.state.cid)
 
     @app.post("/api/v1/conversations", status_code=201)
     async def create(request: Request, body: NewConversation):

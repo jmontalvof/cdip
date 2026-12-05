@@ -1,0 +1,7 @@
+{
+  "status": "pending_validation",
+  "message": "Faltan credenciales (api_key): pendiente de validación.",
+  "tested_at": "2026-12-05T10:00:00Z",
+  "external": true,
+  "models": []
+}

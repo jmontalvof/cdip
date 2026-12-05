@@ -15,6 +15,7 @@ class UpstreamUnavailable(Exception):
     def __init__(self, service: str, detail: str = ""):
         super().__init__(f"{service}: {detail}")
         self.service = service
+        self.detail = detail
 
 
 class UpstreamNotFound(Exception):

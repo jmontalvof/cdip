@@ -287,6 +287,27 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
         await gateway.admin(request)
         return {"events": events.latest(limit)}
 
+    # -- «Motor de IA»: provider-independent LLM configuration (adapters and storage live in M07)
+    @app.get("/api/v2/admin/ai/config")
+    async def ai_config(request: Request):
+        _, tok = await gateway.admin(request)
+        return await gateway.call_rag(request, "GET", "llm/config", tok)
+
+    @app.get("/api/v2/admin/ai/history")
+    async def ai_history(request: Request, limit: int = Query(20, ge=1, le=100)):
+        _, tok = await gateway.admin(request)
+        return await gateway.call_rag(request, "GET", "llm/history", tok, params={"limit": limit})
+
+    @app.post("/api/v2/admin/ai/{action}")
+    async def ai_action(request: Request, action: str):
+        if action not in ("models", "test", "activate", "rollback"):
+            return error(request, 404, "not_found", "Operación no válida.")
+        _, tok = await gateway.admin(request)
+        payload = None if action == "rollback" else await body(request, 16384)
+        timeout = 60 if action == "models" else 1200  # a real inference on CPU may take minutes
+        return await gateway.call_rag(request, "POST", f"llm/{action}", tok, timeout=timeout,
+                                      **({"json": payload} if payload is not None else {}))
+
     @app.get("/api/v2/admin/settings")
     async def admin_settings(request: Request):
         await gateway.admin(request)

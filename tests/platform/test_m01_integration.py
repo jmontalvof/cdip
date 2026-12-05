@@ -105,7 +105,7 @@ def test_m01_registers_in_real_m00_and_becomes_healthy(tmp_path, static_dir):
         assert record["source"] == "self-registration"
         assert {i.split()[-1] for i in record["issues"]} == {"documents.stats@^1.0", "docintel.stats@^1.0", "vectors.stats@^1.0",
                                                              "rag.stats@^1.0", "iam.stats@^1.0", "iam.introspection@^1.0",
-                                                             "iam.user@^1.0", "iam.audit-event@^1.0"}
+                                                             "iam.user@^1.0", "iam.audit-event@^1.0", "rag.llm-config@^1.0", "rag.llm-test@^1.0"}
         assert record["manifest"]["package"] == "cdip_dashboard"
         contracts = {c["name"]: c["owner"] for c in httpx.get(f"{core.url}/api/v1/contracts").json()["contracts"]}
         assert contracts["dashboard.overview"] == "M01" and contracts["dashboard.event"] == "M01"

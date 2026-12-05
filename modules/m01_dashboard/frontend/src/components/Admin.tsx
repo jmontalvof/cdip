@@ -5,6 +5,7 @@ import { admin, ApiError } from "../api";
 import { formatNumber, formatTime, moduleName, t, type UiKey } from "../i18n";
 import { REFRESH_MAX, REFRESH_MIN, STATUS_META, THEMES, type ThemeId } from "../logic";
 import type { AdminSettings, AdminUser, AuditEvent, DashboardEvent, IamUser, Overview, PlatformMetrics, SourceStats } from "../types";
+import { AiConfigPanel } from "./AiConfig";
 import { Logo } from "./Panels";
 
 // ---------------------------------------------------------------- helpers
@@ -202,7 +203,9 @@ export function ProcessingView({ metrics }: { metrics: PlatformMetrics | null })
 
 export function AiView({ metrics }: { metrics: PlatformMetrics | null }) {
   return (
-    <div className="admin-grid" data-testid="view-ia">
+    <div className="stack" data-testid="view-ia">
+    <AiConfigPanel />
+    <div className="admin-grid">
       <Source title={t("ai.rag")} src={metrics?.stats.M07} testId="ai-rag">{(d) => (
         <>
           <ul className="models" data-testid="ai-models">{(d.models ?? []).map((m: { name: string; available: boolean }) => (
@@ -231,6 +234,7 @@ export function AiView({ metrics }: { metrics: PlatformMetrics | null }) {
           <Stat label={t("ai.searches")} value={d.searches_24h ?? 0} />
           <Stat label={t("ai.searchLatency")} value={`${formatNumber(d.avg_search_ms_24h ?? 0, 0)} ms`} />
         </div>)}</Source>
+    </div>
     </div>
   );
 }

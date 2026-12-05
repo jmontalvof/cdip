@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/rag.llm-config/1.0.0",
+  "title": "LLM Provider Configuration",
+  "description": "Active (or historical) provider-independent LLM configuration of M07, as shown to administrators. Never contains credentials: only the names of the credential fields that are configured. Embeddings are not part of it (M05).",
+  "x-cdip-contract": {
+    "name": "rag.llm-config",
+    "version": "1.0.0",
+    "owner": "M07",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "provider",
+    "provider_label",
+    "endpoint",
+    "fast_model",
+    "precise_model",
+    "temperature",
+    "max_tokens",
+    "timeout_s",
+    "extra",
+    "credentials_configured",
+    "external",
+    "status",
+    "created_by",
+    "test_result"
+  ],
+  "properties": {
+    "id": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "provider": {
+      "enum": [
+        "ollama",
+        "openai",
+        "azure_openai",
+        "anthropic",
+        "bedrock",
+        "gemini",
+        "openai_compatible"
+      ]
+    },
+    "provider_label": {
+      "type": "string"
+    },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "fast_model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "precise_model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "temperature": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "max_tokens": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 8192
+    },
+    "timeout_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "extra": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "propertyNames": {
+        "enum": [
+          "api_version",
+          "region"
+        ]
+      }
+    },
+    "credentials_configured": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "external": {
+      "type": "boolean"
+    },
+    "external_confirmed_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "external_confirmed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "superseded",
+        "failed",
+        "rolled_back"
+      ]
+    },
+    "created_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "test_result": {
+      "type": "object"
+    }
+  },
+  "not": {
+    "anyOf": [
+      {
+        "required": [
+          "api_key"
+        ]
+      },
+      {
+        "required": [
+          "credentials"
+        ]
+      },
+      {
+        "required": [
+          "secret_access_key"
+        ]
+      }
+    ]
+  }
+}

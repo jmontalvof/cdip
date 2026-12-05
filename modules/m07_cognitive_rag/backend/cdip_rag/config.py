@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, m
 
 ENV_PREFIX = "CDIP_M07_"
 MODULE_DIR = Path(__file__).resolve().parents[2]
-_SECRET_FILES = {"registration_token_file": "registration_token", "db_password_file": "db_password",
+_SECRET_FILES = {"registration_token_file": "registration_token", "db_password_file": "db_password", "llm_key_file": "llm_key",
                  "service_token_file": "service_token"}
 
 
@@ -56,6 +56,9 @@ class RagSettings(BaseModel):
     docintel_url: str | None = None
     vectors_url: str | None = None
     ollama_url: str | None = None
+    # Key that encrypts LLM provider credentials at rest (Docker secret; ≥ 32 chars). Without it only providers without
+    # credentials (local Ollama, internal OpenAI-compatible servers) can be activated.
+    llm_key: SecretStr | None = None
     # ---- generation (local models only; CPU-bound, bounded for the shared host)
     default_model: str = Field(default="qwen2.5:7b", pattern=r"^[a-z0-9][a-z0-9._:-]{0,63}$")
     allowed_models: str = Field(default="qwen2.5:7b,qwen2.5:1.5b", pattern=r"^[a-z0-9][a-z0-9._:-]{0,63}(,[a-z0-9][a-z0-9._:-]{0,63})*$")
@@ -116,6 +119,15 @@ class RagSettings(BaseModel):
                 or not _cdip_host(parts.hostname or ""):
             raise ValueError(f"service URL must be a CDIP service or loopback: {v!r}")
         return v.rstrip("/")
+
+    @field_validator("llm_key")
+    @classmethod
+    def _llm_key(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is None or v.get_secret_value() == "":
+            return None
+        if len(v.get_secret_value()) < 32:
+            raise ValueError("llm_key must be at least 32 characters")
+        return v
 
     @model_validator(mode="after")
     def _policy(self) -> "RagSettings":

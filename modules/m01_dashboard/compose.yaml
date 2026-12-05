@@ -6,7 +6,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m01_dashboard/Dockerfile
-    image: cdip-m01:0.2.0
+    image: cdip-m01:0.3.0
     container_name: cdip-m01
     hostname: cdip-m01
     environment:

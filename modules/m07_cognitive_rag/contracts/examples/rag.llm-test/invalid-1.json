@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "message": "Conexi\u00f3n verificada con inferencia real.",
+  "tested_at": "2026-12-05T10:00:00Z",
+  "external": false,
+  "models": [
+    {
+      "model": "x",
+      "role": "fast",
+      "ok": false
+    }
+  ]
+}

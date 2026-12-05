@@ -304,6 +304,91 @@ def test_admin_users_and_audit(page: Page):
     shot(page, "admin-audit")
 
 
+MENU_VIEWS = {"menu-dashboard": "module-graph", "menu-servicios": "view-servicios", "menu-almacenamiento": "view-almacenamiento",
+              "menu-procesamiento": "view-procesamiento", "menu-ia": "view-ia", "menu-usuarios": "view-usuarios",
+              "menu-monitorizacion": "view-monitorizacion", "menu-auditoria": "view-auditoria", "menu-configuracion": "view-configuracion"}
+
+
+@pytest.mark.skipif(PHASE == "outage", reason="needs every source")
+def test_every_menu_entry_shows_real_content(page: Page):
+    for menu, view in MENU_VIEWS.items():
+        page.get_by_test_id(menu).click()
+        target = page.get_by_test_id(view)
+        expect(target).to_be_visible(timeout=15000)
+        expect(target).not_to_contain_text("Cargando", timeout=15000)
+        assert len(target.inner_text().strip()) > 80, menu  # never an empty screen
+        assert target.bounding_box()["height"] > 120, menu
+
+
+def test_events_panel_never_covers_the_module_graph(page: Page):
+    page.get_by_test_id("menu-dashboard").click()
+    page.evaluate("document.querySelector('.content').scrollTop = 0")
+    panel = page.get_by_test_id("events-panel")
+    if panel.get_attribute("data-open") != "true":
+        page.get_by_test_id("events-toggle").click()
+    expect(panel).to_have_attribute("data-open", "true")
+    page.wait_for_timeout(500)
+    graph = page.locator("svg.graph-svg").bounding_box()
+    events = panel.bounding_box()
+    shot(page, "graph-with-events-open", full=False)
+    assert graph["y"] + graph["height"] <= events["y"] + 1, (graph, events)  # the whole graph stays above the panel
+    page.get_by_test_id("events-toggle").click()
+
+
+@pytest.mark.skipif(PHASE == "outage", reason="AI engine needed")
+def test_ai_engine_provider_configuration_real(page: Page):
+    page.get_by_test_id("menu-ia").click()
+    cfg = page.get_by_test_id("ai-config")
+    expect(cfg).to_have_attribute("data-provider", "ollama", timeout=20000)  # local Ollama is the default
+    expect(page.get_by_test_id("ai-provider")).to_have_value("ollama")
+    # available models (chat models only: the embedding model of M05 is never offered)
+    page.get_by_test_id("ai-list-models").click()
+    expect(page.get_by_test_id("ai-models-msg")).to_contain_text("modelos disponibles", timeout=60000)
+    assert "bge-m3" not in page.get_by_test_id("ai-models-msg").inner_text()
+    # real connection test with latency
+    page.get_by_test_id("ai-test").click()
+    res = page.get_by_test_id("ai-test-result")
+    expect(res).to_have_attribute("data-status", "ok", timeout=600000)
+    expect(page.locator('[data-testid="ai-latency-row"][data-ok="true"]')).to_have_count(2)
+    assert all(re.match(r"^\d+ ms$", x) for x in page.get_by_test_id("ai-latency-ms").all_inner_texts())
+    shot(page, "ai-test-ok")
+    # hot switch WITHOUT restart: both roles on the fast model, then restore the previous configuration
+    before = page.request.get(BASE + "/api/v2/admin/ai/config").json()["active"]
+    page.get_by_test_id("ai-precise").fill("qwen2.5:1.5b")
+    page.get_by_test_id("ai-activate").click()
+    expect(page.get_by_test_id("ai-msg")).to_contain_text("activada sin reiniciar", timeout=600000)
+    expect(page.get_by_test_id("ai-active")).to_contain_text("preciso qwen2.5:1.5b")
+    after = page.request.get(BASE + "/api/v2/admin/ai/config").json()["active"]
+    assert after["id"] != before["id"] and after["precise_model"] == "qwen2.5:1.5b"
+    started_rag = page.request.get(BASE + "/api/v2/admin/metrics").json()["processes"]["M07"]["uptime_s"]
+    assert started_rag and started_rag > 30  # M07 was not restarted by the switch
+    shot(page, "ai-activated")
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_test_id("ai-rollback").click()
+    expect(page.get_by_test_id("ai-msg")).to_contain_text("restaurada", timeout=600000)
+    restored = page.request.get(BASE + "/api/v2/admin/ai/config").json()["active"]
+    assert restored["id"] == before["id"] and restored["precise_model"] == before["precise_model"]
+    hist = page.locator('[data-testid="ai-history-row"]')
+    expect(hist.first).to_be_visible()
+    assert page.locator('[data-testid="ai-history-row"][data-status="active"]').count() == 1
+    # external provider without credentials: never simulated, explicit confirmation required
+    page.get_by_test_id("ai-provider").select_option("openai")
+    page.get_by_test_id("ai-precise").fill("gpt-4o")
+    page.get_by_test_id("ai-fast").fill("gpt-4o-mini")
+    page.get_by_test_id("ai-test").click()
+    expect(page.get_by_test_id("ai-test-result")).to_have_attribute("data-status", "pending_validation", timeout=60000)
+    expect(page.get_by_test_id("ai-test-result")).to_contain_text("pendiente de validación")
+    expect(page.get_by_test_id("ai-external-warning")).to_be_visible()
+    expect(page.get_by_test_id("ai-activate")).to_be_disabled()
+    page.get_by_test_id("ai-confirm-external").check()
+    page.get_by_test_id("ai-activate").click()
+    expect(page.get_by_test_id("ai-msg")).to_contain_text("Se mantiene la configuración anterior", timeout=60000)
+    assert page.request.get(BASE + "/api/v2/admin/ai/config").json()["active"]["provider"] == "ollama"
+    shot(page, "ai-external-pending")
+    audit = page.request.get(BASE + "/api/v2/admin/audit?limit=50").json()["items"]
+    assert {"llm.config.activate", "llm.config.rollback", "llm.config.test"} <= {a["action"] for a in audit}
+
+
 def test_admin_api_is_closed_without_session(browser):
     ctx = browser.new_context()
     r = ctx.request

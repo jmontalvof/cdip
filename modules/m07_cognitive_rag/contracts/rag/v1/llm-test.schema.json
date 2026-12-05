@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/rag.llm-test/1.0.0",
+  "title": "LLM Provider Connection Test",
+  "description": "Result of a REAL inference against the fast and precise models of a candidate configuration. pending_validation means no call was made (missing credentials).",
+  "x-cdip-contract": {
+    "name": "rag.llm-test",
+    "version": "1.0.0",
+    "owner": "M07",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "models",
+    "tested_at",
+    "message"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "error",
+        "pending_validation"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "tested_at": {
+      "type": "string"
+    },
+    "external": {
+      "type": "boolean"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "role",
+          "ok"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "fast",
+              "precise"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "first_token_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sample": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pending_validation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "models": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "models": {
+            "minItems": 1,
+            "items": {
+              "properties": {
+                "ok": {
+                  "const": true
+                }
+              },
+              "required": [
+                "latency_ms"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

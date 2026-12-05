@@ -3,4 +3,4 @@ local LLM (Ollama), verifiable citations (document, version, page), streaming an
 instructions). Absorbs the retired M10 (guardrails), M11 (model access) and M13 (evaluation as tests)."""
 
 MODULE_ID = "M07"
-__version__ = "0.1.0"
+__version__ = "0.2.0"

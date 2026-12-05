@@ -6,3 +6,4 @@ httpx==0.29.0
 pydantic==2.14.4
 PyYAML==6.0.4
 asyncpg==0.32.0
+cryptography==51.0.1  # Fernet encryption of LLM provider credentials at rest (Apache-2.0 / BSD-3-Clause)

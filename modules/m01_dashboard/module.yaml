@@ -3,7 +3,7 @@ manifest_version: 1
 id: M01
 slug: dashboard
 name: Dashboard
-version: 0.2.0
+version: 0.3.0
 description: >-
   Administration panel of CDIP (CR-0007, phase H). Public read-only status from M00's API v1, and an
   administrators-only area (M14 sessions) with REAL metrics from every module's stats contract, the
@@ -38,12 +38,15 @@ contracts:
     - iam.introspection@^1.0
     - iam.user@^1.0
     - iam.audit-event@^1.0
+    - rag.llm-config@^1.0
+    - rag.llm-test@^1.0
 capabilities:
   - dashboard.overview
   - dashboard.events
   - dashboard.ui
   - dashboard.administration
   - dashboard.metrics
+  - dashboard.ai-provider-admin
 events:
   publishes: []
   subscribes: []

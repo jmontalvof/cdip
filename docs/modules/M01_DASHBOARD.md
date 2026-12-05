@@ -6,7 +6,7 @@ Audiencia: operadores y administradores. Está separado del futuro portal del us
 | Campo | Valor |
 |---|---|
 | ID / slug | `M01` / `dashboard` |
-| Versión | 0.2.0 (CR-0007, fase H: panel de administración con métricas reales) |
+| Versión | 0.3.0 (fase H + configuración del proveedor de LLM en «Motor de IA») |
 | Criticidad | medium |
 | Paquete backend | `cdip_dashboard` (`modules/m01_dashboard/backend/cdip_dashboard`) |
 | Frontend | React 19 + TypeScript 6 + Vite 8 (`modules/m01_dashboard/frontend`), compilado y probado dentro de Docker |
@@ -31,11 +31,21 @@ Audiencia: operadores y administradores. Está separado del futuro portal del us
   - una fuente que no responde se muestra como «no responde»; nunca se estima un valor.
 - **Usuarios y permisos:** alta, rol, activación, desbloqueo y restablecimiento de contraseña con el token del propio
   administrador (M14 autoriza y audita). Nunca se puede retirar al último administrador activo.
+- **Motor de IA → Proveedor del modelo de lenguaje:** selección de proveedor (Ollama local predeterminado, OpenAI, Azure
+  OpenAI, Anthropic, AWS Bedrock, Google Gemini o compatible con OpenAI), endpoint, credenciales (campos de contraseña;
+  nunca se vuelven a mostrar), modelo preciso y rápido, temperatura, máximo de tokens y tiempo máximo; «Consultar modelos
+  disponibles», «Probar conexión» (inferencia real con latencias), «Guardar y activar» (sin reiniciar; confirmación
+  obligatoria para proveedores externos) y «Restaurar la configuración anterior», con historial. M01 solo hace de
+  interfaz: los adaptadores, el cifrado y la persistencia están en M07 (`/api/v2/admin/ai/*` → M07 con el token del
+  administrador).
 - **Logs y auditoría:** registro inalterable de M14 y eventos de la plataforma.
 - **Autorrefresco** configurable de 1 a 10 s, pausable; las actualizaciones no se solapan.
 - **CR-0005 (histéresis):** el núcleo se declara no accesible tras 2 fallos consecutivos; un fallo aislado mantiene la
   última instantánea real y se registra como aviso en el log (aplicado también en M02).
 - La API v1 (estado agregado, sin datos personales) sigue siendo pública y de solo lectura en loopback.
+
+- **Panel principal:** el grafo de módulos va primero y su altura descuenta el panel «Actividad y eventos», de modo que
+  el panel abierto nunca lo tapa (prueba E2E `test_events_panel_never_covers_the_module_graph`).
 
 ## Principios
 

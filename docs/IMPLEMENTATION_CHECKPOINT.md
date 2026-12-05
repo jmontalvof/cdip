@@ -184,3 +184,18 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   modo de seguridad `enforced`, 13/13 funciones del portal y 18/18 indicadores reales.
 - Recursos ajenos sin cambios (86 contenedores, 40 redes, 70 volúmenes). ZIP y SHA256SUMS verificados (134/134).
 - Estado: FINISHED. CDIP queda arrancado para la validación funcional del usuario.
+
+## 8. Configuración dinámica del motor de IA (CR-0007, LLM multiproveedor) — CERRADA
+
+- Hecho y DESPLEGADO (sin commit): M07 0.2.0 (`providers.py`, `llmconfig.py`, migración 0002 aplicada, API
+  `/api/v1/llm/{config,history,models,test,activate,rollback}` solo ADMINISTRADOR, contratos rag.llm-config/llm-test,
+  secreto `cdip_m07_llm_key`, re-registro por versión, filtro de modelos de embeddings); M01 0.3.0 (proxy
+  `/api/v2/admin/ai/*` con token del admin, panel «Proveedor del modelo de lenguaje» en Motor de IA, arreglo del panel
+  de eventos que tapaba el grafo). Unitarias M07 54, integración real M07 20/20 (5 nuevas), M01 71.
+- Verificado en vivo: prueba real Ollama (latencias), externos sin credenciales = pendiente de validación.
+- E2E M01 23/23 (menú completo sin pantallas vacías, Motor de IA real con cambio en caliente y restauración, externo
+  pendiente de validación, grafo visible con eventos abiertos). Docs M07/M01/manual/ADR-026/CR-0007 actualizadas.
+- Regresión: validate 6/6 (561 passed); integración real M07 20/20; E2E M01 23/23, M02 12/12, M03 5/5, M04 8/8, M05 4/4,
+  M07 9/9; sistema 6/6 fases; recursos ajenos sin cambios. Activo al cierre: Ollama local (configuración 1).
+- Pendiente de validación: proveedores externos con credenciales reales (no facilitadas).
+- Embeddings (M05) NO cambian: el cambio de LLM no reindexa.

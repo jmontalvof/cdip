@@ -10,7 +10,7 @@ mkdir -p "$out" && chmod 777 "$out"
 echo "host ports published by cdip-m07: '$(docker port cdip-m07 2>/dev/null)'" | tee "$out/host-ports.txt"
 [ -z "$(docker port cdip-m07 2>/dev/null)" ] || { echo "M07 must not publish host ports"; exit 1; }
 DEV=$(sed -e 's/#.*//' -e '/^\s*-r/d' "$MOD/requirements-dev.txt" | xargs)
-printf 'FROM cdip-m07:0.1.0\nUSER root\nRUN pip install %s\nUSER 10001:10001\nWORKDIR /work\n' "$DEV" \
+printf 'FROM cdip-m07:0.2.0\nUSER root\nRUN pip install %s\nUSER 10001:10001\nWORKDIR /work\n' "$DEV" \
   | docker build -q -t cdip-m07-test:0.1.0 - >/dev/null
 docker run --rm --name cdip-m07-e2e --network cdip-net --cap-drop ALL --security-opt no-new-privileges:true \
   -e E2E_OUT=/out -e M07_CONTRACTS=/module/contracts \

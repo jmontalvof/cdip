@@ -3,13 +3,13 @@
 | Campo | Valor |
 |---|---|
 | ID / slug | `M07` / `cognitive-rag` (absorbe M10 guardrails, M11 acceso a modelos y M13 evaluación como pruebas) |
-| Versión | 0.1.0 |
+| Versión | 0.2.0 (proveedor de LLM configurable) |
 | Estado | Implementado (CR-0007, fase F) |
 | Paquete | `cdip_rag` (`modules/m07_cognitive_rag/backend/cdip_rag`) |
 | Servicio | `cdip-m07`, **sin puertos en el host**; redes `cdip-net`, `cdip-data-internal` y `cdip-ai-internal` |
 | Datos | Base de datos y esquema `cdip_m07` en `cdip-pg`: conversaciones, mensajes con citas, eventos de guardrails y registro de consultas (sin texto) |
-| Modelos | Locales en `cdip-ollama` (ADR-023): `qwen2.5:7b` «Preciso» (por defecto) y `qwen2.5:1.5b` «Rápido». Sin servicios externos |
-| Contratos | `rag.conversation`, `rag.message`, `rag.stream-event`, `rag.diff` y `rag.stats`, todos `@1.0.0` |
+| Modelos | Configurables desde M01 → Motor de IA (ADR-026). Predeterminado: Ollama local (`cdip-ollama`, ADR-023) con `qwen2.5:7b` «Preciso» y `qwen2.5:1.5b` «Rápido». Proveedores externos solo con confirmación explícita |
+| Contratos | `rag.conversation`, `rag.message`, `rag.stream-event`, `rag.diff`, `rag.stats`, `rag.llm-config` y `rag.llm-test`, todos `@1.0.0` |
 | Proveedor en M00 | Espacios de seguridad `guardrails` y `llm` (con M14 en `running`, el modo de seguridad pasa a `enforced`) |
 
 ## Funciones
@@ -42,6 +42,31 @@
   modifica ningún documento.
 - **Recursos:** máximo de generaciones simultáneas (2 por defecto), hilos y contexto limitados, tiempo máximo por
   generación.
+
+## Proveedor del modelo de lenguaje (independiente del proveedor)
+
+- **Adaptadores** (`providers.py`, sin SDK): Ollama (local, predeterminado), OpenAI, Azure OpenAI (despliegues,
+  `api-key`, `api-version`), Anthropic (Messages API), AWS Bedrock (Converse API firmada con SigV4 de la biblioteca
+  estándar, verificada con el vector oficial de AWS), Google Gemini y cualquier endpoint compatible con OpenAI.
+- **Configuración versionada** (`llmconfig.py`, tablas `llm_configs` y `llm_config_events`): proveedor, endpoint, modelo
+  rápido y preciso, temperatura, máximo de tokens, tiempo máximo y parámetros (región, versión de API). Una sola versión
+  activa; Ollama local es la configuración inicial.
+- **Credenciales protegidas:** cifradas en reposo con Fernet; la clave sale del secreto de Docker `cdip_m07_llm_key`
+  (fuera de Git y de la base de datos). La API nunca las devuelve: solo indica qué campos están configurados.
+- **Probar conexión:** inferencia real con los dos modelos y medición de la latencia total y de la primera respuesta.
+  Sin credenciales, el resultado es «pendiente de validación» y no se hace ninguna llamada (nada se simula).
+- **Activación dinámica** sin reiniciar: se valida, se prueba de verdad y se sustituye el proveedor en memoria; las
+  respuestas en curso terminan con el anterior. Si la prueba falla, **se mantiene la configuración anterior**. «Restaurar»
+  reactiva la versión anterior tras volver a probarla. Persistente tras reinicios.
+- **Proveedores externos:** HTTPS a hosts con IP pública (anti-SSRF: se bloquean IP literales, redes internas y
+  metadatos) y **confirmación explícita** del administrador antes de enviar contenido documental fuera de la plataforma
+  (queda registrado quién y cuándo).
+- **Auditoría:** cada prueba, activación, fallo y restauración se registra en M07 y en la auditoría de M14, sin
+  credenciales ni contenido.
+- **Separado de los embeddings:** el modelo de embeddings (bge-m3) pertenece a M05 y no se toca; cambiar el LLM no
+  reindexa. Los modelos de embeddings se excluyen de la lista de modelos de chat.
+- **API** (solo administradores, desde M01): `GET /api/v1/llm/config`, `GET /api/v1/llm/history`,
+  `POST /api/v1/llm/models`, `POST /api/v1/llm/test`, `POST /api/v1/llm/activate`, `POST /api/v1/llm/rollback`.
 
 ## Rendimiento medido (CPU de 8 hilos, sin GPU)
 

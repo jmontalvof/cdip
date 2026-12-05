@@ -68,6 +68,20 @@ class Peers:
                 return httpx.Response(200, json={"id": path.rsplit("/", 1)[1], **json.loads(req.content)})
             if path == "/api/v1/audit":
                 return httpx.Response(200, json={"items": [{"seq": 1, "action": "auth.login", "outcome": "ok"}]})
+        if host == "cdip-m07" and path.startswith("/api/v1/llm/"):
+            if auth != f"Bearer {ADMIN_TOK}":
+                return httpx.Response(403, json={"error": {"code": "forbidden", "message": "Sin permiso."}})
+            if path.endswith("/config"):
+                return httpx.Response(200, json={"active": {"provider": "ollama"}, "providers": [], "vault_available": True})
+            if path.endswith("/activate"):
+                body = json.loads(req.content)
+                if body["provider"] != "ollama" and not body.get("confirm_external"):
+                    return httpx.Response(409, json={"error": {"code": "external_confirmation_required",
+                                                               "message": "Este proveedor es externo: confirma explícitamente."}})
+                return httpx.Response(200, json={"activated": True, "message": "Configuración activada sin reiniciar."})
+            if path.endswith("/rollback"):
+                return httpx.Response(200, json={"restored": True})
+            return httpx.Response(200, json={"status": "ok", "models": []})
         if path == "/api/v1/stats":
             assert auth == f"Bearer {SVC}"  # M01's own service identity
             return httpx.Response(200, json={
@@ -204,3 +218,22 @@ def test_prometheus_parsing_and_process_view():
 def test_host_reader_handles_missing_files(tmp_path):
     snap = HostReader(tmp_path / "nothing", tmp_path).snapshot()
     assert snap["load"] is None and snap["memory"] is None and snap["disk"]["total_bytes"] > 0
+
+
+# ------------------------------------------------------------------ «Motor de IA» (LLM provider administration in M07)
+def test_ai_provider_admin_is_proxied_with_the_admins_token(env):
+    c, peers = env
+    assert c.get("/api/v2/admin/ai/config").status_code == 401
+    c.cookies.set("cdip_admin_session", USER_TOK)
+    assert c.get("/api/v2/admin/ai/config").status_code == 403
+    admin(c)
+    assert c.get("/api/v2/admin/ai/config").json()["active"]["provider"] == "ollama"
+    assert peers.calls[-1].headers["authorization"] == f"Bearer {ADMIN_TOK}" and peers.calls[-1].url.host == "cdip-m07"
+    body = {"provider": "openai", "fast_model": "a", "precise_model": "b"}
+    assert c.post("/api/v2/admin/ai/activate", json=body).status_code == 403  # CSRF
+    r = c.post("/api/v2/admin/ai/activate", json=body, headers=CSRF)
+    assert r.status_code == 409 and "externo" in r.json()["error"]["message"]
+    assert c.post("/api/v2/admin/ai/activate", json={**body, "confirm_external": True}, headers=CSRF).json()["activated"] is True
+    assert c.post("/api/v2/admin/ai/rollback", headers=CSRF).json()["restored"] is True
+    assert c.post("/api/v2/admin/ai/test", json={"provider": "ollama", "fast_model": "a", "precise_model": "b"}, headers=CSRF).status_code == 200
+    assert c.post("/api/v2/admin/ai/delete-all", json={}, headers=CSRF).status_code == 404  # allow-list
