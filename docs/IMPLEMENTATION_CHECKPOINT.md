@@ -173,3 +173,14 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   evaluación de licencias PDF.js/PyMuPDF/pikepdf/QPDF; versionado §12.
 - **H / M01:** menú de administración y métricas reales, autorrefresco 1–10 s, histéresis CR-0005.
 - **I/J:** despliegue integrado, pruebas §15 (incl. E2E en navegador real), entregables §17, informe §19.
+
+## 7. Cierre definitivo (2026-12-05)
+
+- Cuentas de laboratorio `sys.lab.a`, `sys.lab.b`, `e2e.portal.a` y `e2e.portal.b` desactivadas por `admin` vía M14
+  (`user.updated` auditado); 0 sesiones vivas; su inicio de sesión devuelve 401. Auditoría conservada (no se borra nada).
+  Siguen activas otras cuentas de laboratorio de E2E anteriores (`e2e.docintel.*`, `e2e.rag.*`, `e2e.repositorio`,
+  `e2e.vectores.*`); `e2e.panel.user` está desactivada. Nota: volver a ejecutar las E2E reactiva sus cuentas.
+- `admin` operativo en ambos portales (login 200, cookie HttpOnly). 8 módulos `running`/`ok`, 11 contenedores sanos,
+  modo de seguridad `enforced`, 13/13 funciones del portal y 18/18 indicadores reales.
+- Recursos ajenos sin cambios (86 contenedores, 40 redes, 70 volúmenes). ZIP y SHA256SUMS verificados (134/134).
+- Estado: FINISHED. CDIP queda arrancado para la validación funcional del usuario.
