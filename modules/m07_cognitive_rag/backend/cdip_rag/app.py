@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import resource
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -279,6 +280,8 @@ def create_app(settings: RagSettings | None = None, *, client: CoreClient | None
         for k, v in svc.counters.items():
             lines += [f"# TYPE cdip_m07_{k}_total counter", f"cdip_m07_{k}_total {v}"]
         lines += ["# TYPE cdip_m07_uptime_seconds gauge", f"cdip_m07_uptime_seconds {int(time.time() - started)}"]
+        lines += ["# TYPE cdip_m07_process_max_rss_bytes gauge",
+                  f"cdip_m07_process_max_rss_bytes {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024}"]  # CR-0007 H
         return "\n".join(lines) + "\n"
 
     # ---------------------------------------------------------------- API

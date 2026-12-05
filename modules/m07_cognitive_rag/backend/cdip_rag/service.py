@@ -144,7 +144,9 @@ class RagService:
     async def _retrieve(self, token: str, task: str, question: str, document_ids: list[str]) -> tuple[list[dict], str]:
         """Return (raw sources, note). Raises UpstreamUnavailable / BadRequest."""
         s = self.s
-        if task in MULTI_DOC_TASKS:
+        # Whole-document tasks read chunks spread over each selected document. Extraction over explicitly selected
+        # documents too: a generic instruction ("extract the key data") is not a search query (CR-0007, phase G).
+        if task in MULTI_DOC_TASKS or (task == "extract" and document_ids):
             per_doc = s.context_chars // len(document_ids)
             sources, notes = [], []
             for d in document_ids:

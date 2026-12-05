@@ -53,7 +53,8 @@ class FakeCore:
             mid = path.rsplit("/", 1)[1]
             if mid not in self.registered:
                 return self._json(404, {"detail": "not registered"})
-            return self._json(200, {"id": mid, "state": self.registered[mid]["state"], "history": []})
+            rec = self.registered[mid]
+            return self._json(200, {"id": mid, "state": rec["state"], "history": [], "manifest": rec.get("manifest")})
         if path == "/api/v1/health/aggregate":
             mods = [{"module_id": k, "status": self.health.get(k, "ok"), "state": v["state"]}
                     for k, v in sorted(self.registered.items()) if k != "M00"]

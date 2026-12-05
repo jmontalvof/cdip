@@ -3,11 +3,12 @@ manifest_version: 1
 id: M02
 slug: cognitive-assistant
 name: Cognitive Assistant
-version: 0.1.0
+version: 0.2.0
 description: >-
-  End-user portal of CDIP (Spanish, es-ES). Shows the assistant, documents, search, research and reports
-  functions and their real availability, computed only from M00 data. Never simulates a function whose
-  service is not implemented; never exposes the module catalogue or internal components to the end user.
+  End-user portal of CDIP (Spanish, es-ES) and its backend-for-frontend: authenticated sessions (M14), document
+  upload, viewer, versions, comparison, reports, the conversational assistant with verifiable citations (M07), and
+  the PDF editor with fidelity validation (pikepdf/QPDF + pdfium) that saves edits as new versions in M03. Every
+  module call carries the user's own token. Never exposes the module catalogue or internal components to the user.
 criticality: high
 package: cdip_assistant
 runtime:
@@ -17,7 +18,7 @@ runtime:
   readiness_path: /health/ready
   metrics_path: /metrics
 data:
-  # No persistent data in this phase (no conversations or documents exist until their services exist).
+  # No persistent data: documents live in M03, conversations in M07. Editor working copies are temporary (tmpfs, TTL).
   owns_schemas: []
   owns_buckets: []
 contracts:
@@ -28,9 +29,18 @@ contracts:
     - core.module-manifest@^1.0
     - core.lifecycle-command@^1.0
     - core.execution-context@^1.0
+    - documents.document@^1.1
+    - iam.introspection@^1.0
+    - rag.conversation@^1.0
+    - rag.message@^1.0
+    - rag.stream-event@^1.0
+    - rag.diff@^1.0
 capabilities:
   - assistant.portal
   - assistant.availability
+  - assistant.session
+  - assistant.pdf-editor
+  - assistant.document-portal
 events:
   publishes: []
   subscribes: []

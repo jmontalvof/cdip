@@ -25,8 +25,9 @@ log = logging.getLogger("cdip.assistant")
 FEATURE_KEYS = ("new_conversation", "conversation_history", "query", "attach_pdf", "my_documents", "document_library",
                 "document_viewer", "processing_progress", "search", "compare_documents", "research", "references",
                 "my_reports")
-# Document uploads require M14 (IAM). Hard policy for this phase, independent of configuration.
-UPLOADS_ALLOWED = False
+# Document uploads are allowed only to authenticated users (M14 session, enforced by M02 and by the repository).
+# Every upload feature also lists M14 as a provider, so without identity they are never available. CR-0007 phase G.
+UPLOADS_ALLOWED = True
 
 
 def now_iso() -> str:

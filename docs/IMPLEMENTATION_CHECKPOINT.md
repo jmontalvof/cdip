@@ -18,7 +18,7 @@ Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change
 |---|---|---|---|---|
 | M00 | Núcleo | Cerrado (congelado; baseline firmado CR-0007) | `cdip-core` | `21b12c3` |
 | M01 | Panel administrativo | Cerrado (v1); reescritura con métricas reales pendiente (fase H) | `cdip-m01` | `21b12c3` |
-| M02 | Asistente cognitivo | Cerrado (v1); portal completo + editor PDF pendiente (fase G) | `cdip-m02` | `21b12c3` |
+| M02 | Asistente cognitivo | Implementado 0.2.0 (fase G): portal, BFF, editor PDF con fidelidad | `cdip-m02` | fase G |
 | M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
 | M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | `3df7473` |
 | M05 | Motor vectorial | Implementado (fase E) | `cdip-m05` | `16f2178` |
@@ -39,9 +39,9 @@ M15/M16→M02.
 | C | M14 + desbloqueo de escrituras M03 | Hecho `60fe7c2` |
 | D | M04 extracción, OCR, fragmentación | Hecho `3df7473` |
 | E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Hecho `16f2178` |
-| F | M07 RAG con Ollama, citas, guardrails, streaming | Hecho |
-| G | M02 portal, visor y editor PDF con fidelidad | Pendiente |
-| H | M01 métricas reales | Pendiente |
+| F | M07 RAG con Ollama, citas, guardrails, streaming | Hecho `0e0072c` |
+| G | M02 portal, visor y editor PDF con fidelidad | Hecho (commit de fase G) |
+| H | M01 métricas reales | EN CURSO |
 | I | Integración y despliegue | Pendiente |
 | J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Pendiente |
 
@@ -92,7 +92,7 @@ M15/M16→M02.
   `/documentos/{id}?version=v&pagina=p`, «sin evidencia», guardrails, conversaciones, diff, reescritura con confirmación
 - [x] Unitarias 30/30; integración 45/45 (incluye modelo real); E2E `scripts/m07_e2e.sh` 9/9; regresión completa verde
 
-## 5d. Fase G (M02 portal + editor PDF) — siguiente
+## 5d. Fase G (M02 portal + editor PDF) — CERRADA (evidencias en CR-0007)
 
 API que el portal debe consumir (todas con el token del usuario, vía backend M02 = BFF):
 - M14 `POST /api/v1/auth/login` (con token de servicio de M02), `/auth/logout`, `/users/me`, cambio de contraseña.
@@ -105,6 +105,42 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   texto/imagen/anotación/resaltado/comentario como anotaciones o contenido añadido), validación §11 (estructura,
   metadatos, render antes/después con pypdfium2, diff visual fuera de zonas), vista previa, confirmación, guardar como
   nueva versión en M03. Evaluar licencias PDF.js (Apache-2.0), PyMuPDF (AGPL: descartar), pikepdf (MPL-2.0), QPDF (Apache-2.0).
+
+
+### Progreso fase G (sin commit todavía; working tree)
+- HECHO y probado en contenedor de desarrollo (pikepdf 10.18.3/QPDF 12.4.2, pypdfium2 5.15.2/pdfium 159, Pillow 13.0.0):
+  - `backend/cdip_assistant/pdfedit.py`: análisis (firmas, XFA, cifrado/permisos, formularios, fuentes, PDF/A, etiquetado)
+    y 11 operaciones sobre copia (rotate, delete, reorder, insert_blank, merge con `add_pages_from`, add_text, add_image,
+    highlight, note, freetext, replace_text solo si es viable) + split (`extract_pages`). Cada operación declara zonas.
+  - `fidelity.py`: validación §11 (QPDF `check_pdf_syntax`, Info, XMP, versión, cifrado, marcadores, enlaces, anotaciones,
+    formularios, capas, OutputIntents, adjuntos, fuentes, cajas de página, render pdfium original/borrador y diff por
+    canal máximo >16 fuera de zonas = fallo). Prototipo: 11/11 operaciones PASSED; sabotaje detectado (FAILED).
+  - `config.py` ampliado (URLs módulos, `service_token` por `CDIP_M02_SERVICE_TOKEN_FILE`, cookie, límites editor).
+  - `iam_client.py` (copia del patrón M07), `bff.py` (login M14 con token de servicio, cookie HttpOnly SameSite=Strict,
+    CSRF `X-CDIP-Request: 1` + Origin, proxy con lista blanca alias neutros files/content/search/assistant → M03/M04/M05/M07,
+    errores sin detalles internos, estado de procesamiento agregado), `editor.py` (sesiones en tmpfs, deshacer, validar,
+    confirmar → nueva versión M03 con `validation`, dividir → documentos nuevos).
+- HECHO (sin probar aún en imagen): `app.py` con /api/v2 (session, processing, editor, proxy) y CSP para PDF.js;
+  availability (todas las funciones integradas, M14 proveedor de todas, UPLOADS_ALLOWED=True); requirements (+pikepdf,
+  pypdfium2, pillow; dev +reportlab); compose (prod, URLs, secreto `cdip_service_token_m02`, 1.5 CPU/1280M, tmpfs 512m).
+- Frontend en curso (`frontend/src`): pdfjs-dist 6.5.438 en package.json/lock; escritos types.ts, api.ts, logic.ts,
+  pdf.ts, components/{Shell,Login,Common,Chat,Documents,Viewer,PdfPage}.tsx. Views.tsx eliminado.
+  + Editor.tsx, Analysis.tsx (comparar, informes, configuración), App.tsx, es-ES.json (ui nuevo), styles.css, tests
+  vitest (18/18), Dockerfile (copia pdfjs cmaps/standard_fonts/wasm/iccs a dist/pdfjs), CSP 'wasm-unsafe-eval'.
+- Tests backend M02 en imagen de desarrollo: 75/75 (assistant 26 adaptados, editor_engine 22 con PDFs reales, bff 27).
+- SIGUIENTE: module.yaml 0.2.0, build imagen, despliegue, E2E Playwright real (login, carga múltiple, chat con cita →
+  visor, edición → validación → nueva versión → reindexado, descargas, comparar, informe, temas, responsive),
+  E2E Playwright, `docs/architecture/PDF_EDITOR_EVALUATION.md`, docs M02, contratos/lock/baseline, regresión, commit.
+
+## 5e. Fase H (M01 administración + métricas reales) — EN CURSO
+
+- Hecho (sin commit): `config.py` de M01 ampliado (URLs de módulos, `service_token` por fichero, cookie, proc/disk);
+  `metrics.py` (stats de M03/M04/M05/M07/M14 con token de servicio m01, /metrics de cada módulo vía registro M00, host
+  /proc + statvfs, cgroup propio). M02/M05/M07 publican `process_max_rss_bytes` (desplegado).
+- Siguiente: `admin.py` (sesión solo ADMINISTRADOR, usuarios y auditoría vía M14 con token del admin), indicadores reales
+  en overview, histéresis CR-0005 (2 fallos seguidos) en M01 y M02, rutas /api/v2 en app.py, compose (secreto
+  `cdip_service_token_m01`, URLs), frontend con login y menú de 9 entradas, tests, E2E M01 reescrita (incluye arreglo
+  del test de autorrefresco inestable), docs, regresión, commit.
 
 ## 6. Requisitos pendientes por fase (resumen de la directiva)
 

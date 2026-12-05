@@ -15,9 +15,9 @@
 ## Funciones
 
 - **Tareas:** pregunta-respuesta, resumen, extracción, comparación e informe, sobre uno o varios documentos del usuario.
-  Las preguntas recuperan con búsqueda híbrida de M05; resumen, informe y comparación usan los fragmentos de la versión
-  activa de cada documento, repartidos por todo el documento dentro de un presupuesto (y lo indican si el documento es
-  extenso).
+  Las preguntas recuperan con búsqueda híbrida de M05; resumen, informe y comparación (y la extracción cuando se eligen
+  documentos concretos, desde la fase G) usan los fragmentos de la versión activa de cada documento, repartidos por todo
+  el documento dentro de un presupuesto (y lo indican si el documento es extenso).
 - **Citas verificables:** cada fuente se numera con documento, título, versión, página y caja. Solo se conservan las
   citas `[n]` que corresponden a fuentes realmente entregadas al modelo; las demás se eliminan. Cada cita incluye el
   enlace `/documentos/{id}?version=v&pagina=p` que abre la página en el visor del portal.

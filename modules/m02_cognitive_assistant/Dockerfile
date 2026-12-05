@@ -9,7 +9,10 @@ COPY modules/m02_cognitive_assistant/frontend/index.html modules/m02_cognitive_a
 COPY modules/m02_cognitive_assistant/frontend/src ./src
 # Centralised es-ES dictionary of M02 (ADR-018); imported as ../../../i18n/es-ES.json from src/i18n.
 COPY modules/m02_cognitive_assistant/i18n /i18n
-RUN npm run typecheck && npm run test && npm run build
+RUN npm run typecheck && npm run test && npm run build \
+ && mkdir -p dist/pdfjs \
+ && cp -r node_modules/pdfjs-dist/cmaps node_modules/pdfjs-dist/standard_fonts node_modules/pdfjs-dist/wasm \
+          node_modules/pdfjs-dist/iccs node_modules/pdfjs-dist/LICENSE dist/pdfjs/
 
 # Stage 2: minimal, hardened Python runtime (no Node.js in the final image).
 FROM python:3.12.8-slim-bookworm

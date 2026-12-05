@@ -103,17 +103,25 @@ def test_m02_registers_in_real_m00_and_reports_honest_availability(tmp_path):
          Served(create_assistant(assistant_settings(core.url, port, tmp_path)), port) as m02:
         wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M02").status_code == 200)
         record = httpx.get(f"{core.url}/api/v1/modules/M02").json()
-        assert record["source"] == "self-registration" and record["issues"] == []
+        # Only M02 runs in this test: the contracts it consumes from M03/M07/M14 (CR-0007 phase G) are reported as
+        # unresolved, and nothing else.
+        assert record["source"] == "self-registration"
+        assert all(i.startswith("unresolved contract ") for i in record["issues"])
+        assert {i.split()[-1] for i in record["issues"]} == {"documents.document@^1.1", "iam.introspection@^1.0",
+                                                             "rag.conversation@^1.0", "rag.message@^1.0",
+                                                             "rag.stream-event@^1.0", "rag.diff@^1.0"}
         assert record["manifest"]["package"] == "cdip_assistant"
         contracts = {c["name"]: c["owner"] for c in httpx.get(f"{core.url}/api/v1/contracts").json()["contracts"]}
         assert contracts["assistant.portal-status"] == "M02"
-        # M00 probes M02's readiness and promotes it to running (no browser traffic needed).
-        wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M02").json()["state"] == "running")
+        # With its providers absent, M00 keeps M02 out of RUNNING (unresolved contracts block that state); on the
+        # deployed platform every provider is registered and M02 runs. The portal stays honest either way.
+        wait_for(lambda: httpx.get(f"{core.url}/api/v1/modules/M02").json()["state"] == "starting")
+        assert httpx.get(f"{core.url}/api/v1/modules/M02").json()["state"] != "running"
         portal = httpx.get(f"{m02.url}/api/v1/portal").json()
         assert list(Draft202012Validator(SCHEMA).iter_errors(portal)) == []
         assert portal["availability_checked"] is True and portal["summary"] == {"available": 0, "total": 13}
         assert {f["reason"] for f in portal["features"]} == {"service_pending"}  # real providers are not running in this test
-        assert portal["security"] == {"uploads_allowed": False, "agent_execution_allowed": False}
+        assert portal["security"] == {"uploads_allowed": True, "agent_execution_allowed": False}
         assert not INTERNAL.search(json.dumps(portal))
         assert httpx.get(f"{core.url}/api/v1/integration/safety").json()["mode"] == "fail_closed"
 

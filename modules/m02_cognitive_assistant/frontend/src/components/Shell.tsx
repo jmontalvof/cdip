@@ -1,6 +1,6 @@
-import { featureText, formatTime, statusLabel, t } from "../i18n";
-import { NAV_GROUPS, THEMES, featureOf, hashFor, type ThemeId } from "../logic";
-import type { FeatureKey, PortalStatus } from "../types";
+import { t } from "../i18n";
+import { MENU, THEMES, featureOf, routeHash, type ThemeId, type View } from "../logic";
+import type { Conversation, PortalStatus, User } from "../types";
 
 export function Logo() {
   return (
@@ -13,10 +13,20 @@ export function Logo() {
   );
 }
 
-export function TopBar({ status, error, theme, onTheme, onToggleNav }: {
-  status: PortalStatus | null; error: string | null; theme: ThemeId; onTheme: (t: ThemeId) => void; onToggleNav: () => void;
+export function ThemeSwitch({ theme, onTheme }: { theme: ThemeId; onTheme: (t: ThemeId) => void }) {
+  return (
+    <div className="theme-switch" role="radiogroup" aria-label={t("theme.group")}>
+      {THEMES.map((th) => (
+        <button key={th.id} type="button" role="radio" aria-checked={theme === th.id} data-testid={`theme-${th.id}`}
+                className={theme === th.id ? "active" : ""} onClick={() => onTheme(th.id)}>{t(th.label)}</button>
+      ))}
+    </div>
+  );
+}
+
+export function TopBar({ user, theme, onTheme, onToggleNav, onLogout }: {
+  user: User | null; theme: ThemeId; onTheme: (t: ThemeId) => void; onToggleNav: () => void; onLogout: () => void;
 }) {
-  const state = error || (status && !status.availability_checked) ? "unreachable" : status ? "checked" : "checking";
   return (
     <header className="topbar">
       <button type="button" className="icon-btn" data-testid="toggle-nav" aria-label={t("nav.toggle")} onClick={onToggleNav}>☰</button>
@@ -29,47 +39,63 @@ export function TopBar({ status, error, theme, onTheme, onToggleNav }: {
         </div>
       </div>
       <div className="topbar-spacer" />
-      <div className={`chip chip-${state}`} data-testid="availability-chip" data-state={state}>
-        <span className="dot" />
-        {state === "checked" && status
-          ? `${t("status.summary", { available: status.summary.available, total: status.summary.total })} · ${t("status.checked", { time: formatTime(status.generated_at) })}`
-          : state === "checking" ? t("status.checking") : t("status.unreachable")}
-      </div>
-      <div className="chip" data-testid="access-chip">🔒 {t("access.restricted")}</div>
-      <div className="theme-switch" role="radiogroup" aria-label={t("theme.group")}>
-        {THEMES.map((th) => (
-          <button key={th.id} type="button" role="radio" aria-checked={theme === th.id} data-testid={`theme-${th.id}`}
-                  className={theme === th.id ? "active" : ""} onClick={() => onTheme(th.id)}>{th.label}</button>
-        ))}
-      </div>
+      <ThemeSwitch theme={theme} onTheme={onTheme} />
+      {user && (
+        <div className="user-box" data-testid="user-box">
+          <span className="avatar" aria-hidden="true">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span>
+          <span className="user-name" data-testid="user-name">{user.display_name || user.username}</span>
+          <button type="button" className="btn ghost small" data-testid="logout" onClick={onLogout}>{t("session.logout")}</button>
+        </div>
+      )}
     </header>
   );
 }
 
-export function Nav({ current, status, open, onNavigate }: {
-  current: FeatureKey; status: PortalStatus | null; open: boolean; onNavigate: (key: FeatureKey) => void;
+export function Sidebar({ current, open, status, conversations, activeConversation, onNavigate }: {
+  current: View; open: boolean; status: PortalStatus | null; conversations: Conversation[]; activeConversation: string | null;
+  onNavigate: (hash: string) => void;
 }) {
-  const item = (key: FeatureKey, primary = false) => {
-    const f = featureOf(status, key);
-    return (
-      <a key={key} href={hashFor(key)} data-testid={`nav-${key}`} data-status={f.status}
-         className={`nav-item ${primary ? "primary" : ""} ${current === key ? "active" : ""}`}
-         aria-current={current === key ? "page" : undefined} title={statusLabel(f.status)}
-         onClick={(e) => { e.preventDefault(); onNavigate(key); }}>
-        <span className="nav-label">{primary ? `＋ ${featureText(key).nav}` : featureText(key).nav}</span>
-        {!f.available && <span className={`pill pill-${f.status.toLowerCase()}`}>{statusLabel(f.status)}</span>}
-      </a>
-    );
-  };
   return (
     <nav className={`nav ${open ? "open" : "collapsed"}`} data-testid="nav" data-open={open ? "true" : "false"} aria-label={t("nav.aria")}>
-      {item("new_conversation", true)}
-      {NAV_GROUPS.map((g) => (
-        <div key={g.title} className="nav-group">
-          <div className="nav-section">{g.title}</div>
-          {g.items.map((k) => item(k))}
+      {MENU.map((m) => {
+        const f = m.feature ? featureOf(status, m.feature) : null;
+        const down = f !== null && status !== null && status.availability_checked && !f.available;
+        return (
+          <a key={m.view} href={routeHash(m.view)} data-testid={`nav-${m.view}`} data-available={down ? "false" : "true"}
+             className={`nav-item ${m.view === "chat" ? "primary" : ""} ${current === m.view ? "active" : ""}`}
+             aria-current={current === m.view ? "page" : undefined}
+             title={down ? t("nav.unavailable") : undefined}
+             onClick={(e) => { e.preventDefault(); onNavigate(routeHash(m.view)); }}>
+            <span className="nav-icon" aria-hidden="true">{m.icon}</span>
+            <span className="nav-label">{t(m.label)}</span>
+            {down && <span className="pill pill-not_available">{t("nav.unavailable_short")}</span>}
+          </a>
+        );
+      })}
+      {conversations.length > 0 && (
+        <div className="nav-group" data-testid="nav-recent">
+          <div className="nav-section">{t("nav.recent")}</div>
+          {conversations.slice(0, 12).map((c) => (
+            <a key={c.id} href={routeHash("chat", c.id)} className={`nav-item recent ${activeConversation === c.id ? "active" : ""}`}
+               data-testid="nav-conversation" onClick={(e) => { e.preventDefault(); onNavigate(routeHash("chat", c.id)); }}>
+              <span className="nav-label">{c.title}</span>
+            </a>
+          ))}
         </div>
-      ))}
+      )}
     </nav>
+  );
+}
+
+export function Notice({ kind = "info", children, testId }: { kind?: "info" | "error" | "ok" | "warn"; children: React.ReactNode; testId?: string }) {
+  return <div className={`notice notice-${kind}`} role={kind === "error" ? "alert" : "status"} data-testid={testId}>{children}</div>;
+}
+
+export function Progress({ value, testId }: { value: number; testId?: string }) {
+  const v = Math.max(0, Math.min(100, Math.round(value)));
+  return (
+    <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} data-testid={testId} data-value={v}>
+      <div className="progress-bar" style={{ width: `${v}%` }} />
+    </div>
   );
 }

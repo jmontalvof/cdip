@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import re
+import resource
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -271,6 +272,8 @@ def create_app(settings: VectorSettings | None = None, *, client: CoreClient | N
             lat = sorted(svc.search_latencies)
             lines += ["# TYPE cdip_m05_search_latency_ms_p50 gauge", f"cdip_m05_search_latency_ms_p50 {lat[len(lat) // 2]}"]
         lines += ["# TYPE cdip_m05_uptime_seconds gauge", f"cdip_m05_uptime_seconds {int(time.time() - started)}"]
+        lines += ["# TYPE cdip_m05_process_max_rss_bytes gauge",
+                  f"cdip_m05_process_max_rss_bytes {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024}"]  # CR-0007 H
         return "\n".join(lines) + "\n"
 
     # ---------------------------------------------------------------- API

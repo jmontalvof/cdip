@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest==8.4.2
 jsonschema==4.26.0
+reportlab==4.4.4  # test fixtures only (rich PDFs: fonts, outlines, links, forms); BSD-3-Clause

@@ -1,17 +1,18 @@
 # M02 Cognitive Assistant (end-user portal) — independent Compose file, included by the root docker-compose.yml.
 # Deploy/restart M02 alone:  docker compose -p cdip up -d --build cdip-m02
-# No depends_on: M02 must start and serve even when M00 or M01 are down (fault isolation).
-# Loopback only (127.0.0.1:17002): remote access through an SSH tunnel until M14 (IAM) exists.
+# No depends_on: M02 must start and serve even when M00, M01 or any other module is down (fault isolation).
+# Loopback only (127.0.0.1:17002): remote access through an SSH tunnel. Users authenticate with M14 (CR-0007 phase G);
+# M02 calls the modules over cdip-net with the user's own session token. PDF editor working copies live in tmpfs.
 services:
   cdip-m02:
     build:
       context: ../..
       dockerfile: modules/m02_cognitive_assistant/Dockerfile
-    image: cdip-m02:0.1.0
+    image: cdip-m02:0.2.0
     container_name: cdip-m02
     hostname: cdip-m02
     environment:
-      CDIP_M02_ENVIRONMENT: dev
+      CDIP_M02_ENVIRONMENT: prod
       CDIP_M02_BIND_HOST: 0.0.0.0
       CDIP_M02_ALLOW_NON_LOOPBACK_BIND: "true"
       CDIP_M02_PORT: "8000"
@@ -22,15 +23,26 @@ services:
       CDIP_M02_CORE_POLL_INTERVAL_S: "10"
       CDIP_M02_REGISTRATION_TOKEN_FILE: /run/secrets/cdip_registration_token
       CDIP_M02_LOG_LEVEL: INFO
+      CDIP_M02_IAM_URL: http://cdip-m14:8000
+      CDIP_M02_REPOSITORY_URL: http://cdip-m03:8000
+      CDIP_M02_DOCINTEL_URL: http://cdip-m04:8000
+      CDIP_M02_VECTORS_URL: http://cdip-m05:8000
+      CDIP_M02_RAG_URL: http://cdip-m07:8000
+      CDIP_M02_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m02
+      CDIP_M02_EDITOR_DIR: /tmp/cdip-editor
+      CDIP_M02_EDITOR_MAX_BYTES: "52428800"
+      CDIP_M02_EDITOR_MAX_SESSIONS: "8"
+      CDIP_M02_EDITOR_CONCURRENCY: "2"
     secrets:
       - cdip_registration_token
+      - cdip_service_token_m02
     ports:
       - "127.0.0.1:17002:8000"
     networks:
       - cdip-net
     read_only: true
     tmpfs:
-      - /tmp:size=16m
+      - /tmp:size=512m,mode=1777
     cap_drop:
       - ALL
     security_opt:
@@ -38,9 +50,9 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
-          memory: 192M
-          pids: 64
+          cpus: "1.50"
+          memory: 1280M
+          pids: 128
     restart: unless-stopped
     logging:
       driver: json-file
@@ -56,3 +68,5 @@ networks:
 secrets:
   cdip_registration_token:
     file: ../../secrets/cdip_registration_token
+  cdip_service_token_m02:
+    file: ../../secrets/cdip_service_token_m02

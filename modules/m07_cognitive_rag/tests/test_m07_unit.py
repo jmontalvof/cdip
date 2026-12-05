@@ -198,3 +198,32 @@ def test_contracts_examples_and_manifest():
 def test_keepalive_invariants():
     from cdip_rag import __main__ as entry, clients, core_client
     assert entry.SERVER_KEEPALIVE_S > 5 and clients.CLIENT_KEEPALIVE_EXPIRY_S < 5 and core_client.CLIENT_KEEPALIVE_EXPIRY_S < 5
+
+
+# ------------------------------------------------------------------ retrieval routing (CR-0007 phase G)
+def test_extraction_over_selected_documents_reads_the_whole_document_not_a_search():
+    """'Extrae los datos clave' is an instruction, not a query: with selected documents it uses spread chunks."""
+    from cdip_rag.service import RagService
+    seen = []
+    doc = "0193a2b4-0000-7000-8000-000000000001"
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((req.method, req.url.host, req.url.path))
+        if req.url.path == f"/api/v1/documents/{doc}" and req.url.host == "cdip-m05":
+            return httpx.Response(200, json={"active_version": 2})
+        if req.url.path.endswith("/chunks"):
+            return httpx.Response(200, json={"items": [{"id": "c1", "version": 2, "page": 1, "text": "Compra superior a 5000 euros",
+                                                        "bbox": [1, 2, 3, 4], "section": None}]})
+        return httpx.Response(200, json={"items": []})
+
+    async def go():
+        t = httpx.MockTransport(handler)
+        svc = RagService(settings(), None, None, ModuleClient("docintel", "http://cdip-m04:8000", transport=t),
+                         ModuleClient("vectors", "http://cdip-m05:8000", transport=t), None)
+        sources, _ = await svc._retrieve("tok", "extract", "Extrae los datos clave", [doc])
+        assert [s["chunk_id"] for s in sources] == ["c1"]
+        assert ("POST", "cdip-m05", "/api/v1/search") not in seen
+        seen.clear()
+        await svc._retrieve("tok", "extract", "¿importe?", [])  # no documents selected: hybrid search
+        assert ("POST", "cdip-m05", "/api/v1/search") in seen
+    asyncio.run(go())

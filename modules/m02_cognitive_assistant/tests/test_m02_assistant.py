@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 import uvicorn
+import yaml
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
@@ -54,8 +55,10 @@ def make_client(fake: FakeCore, static_dir: Path, **kw) -> TestClient:
 def test_feature_catalogue_has_the_13_portal_functions():
     features = load_features(MODULE_DIR)
     assert tuple(f["key"] for f in features) == FEATURE_KEYS and len(FEATURE_KEYS) == 13
-    assert all(f["providers"] and not f["integrated"] for f in features)  # nothing integrated in this phase
-    assert UPLOADS_ALLOWED is False
+    # CR-0007 phase G: every function is integrated and every one requires an authenticated session (M14)
+    assert all(f["providers"] and f["integrated"] and "M14" in f["providers"] for f in features)
+    assert all(set(f["providers"]) <= {"M03", "M04", "M05", "M07", "M14"} for f in features)  # 8-module architecture
+    assert UPLOADS_ALLOWED is True
 
 
 @pytest.mark.parametrize("operational,agents,expected", [
@@ -72,8 +75,9 @@ def test_feature_status_rules(operational, agents, expected):
 
 def test_available_only_when_every_condition_holds():
     f = {"providers": ["M03"], "agentic": False, "uploads": True, "integrated": True}
-    assert feature_status(f, {"M03"}, True) == ("NOT_AVAILABLE", "security_restricted")  # uploads disabled
-    assert feature_status(f, {"M03"}, True, uploads_allowed=True) == ("AVAILABLE", None)
+    assert feature_status(f, {"M03"}, True, uploads_allowed=False) == ("NOT_AVAILABLE", "security_restricted")
+    assert feature_status(f, {"M03"}, True) == ("AVAILABLE", None)
+    assert feature_status({**f, "integrated": False}, {"M03"}, True) == ("NOT_AVAILABLE", "integration_pending")
 
 
 # ---------------------------------------------------------------- portal API
@@ -84,19 +88,26 @@ def test_portal_is_honest_and_valid_against_contract(static_dir):
     assert body["availability_checked"] is True and body["summary"] == {"available": 0, "total": 13}
     assert {f["status"] for f in body["features"]} == {"NOT_AVAILABLE"}
     assert {f["reason"] for f in body["features"]} == {"service_pending"}
-    assert body["security"] == {"uploads_allowed": False, "agent_execution_allowed": False}
+    assert body["security"] == {"uploads_allowed": True, "agent_execution_allowed": False}
 
 
-def test_running_providers_never_make_a_feature_available_without_integration(static_dir):
+def test_functions_available_only_with_running_providers_identity_and_agents(static_dir):
     fake = FakeCore()
-    fake.run(*[f"M{i:02d}" for i in range(3, 17)])
+    fake.run("M03", "M04", "M05", "M07")  # identity (M14) missing: nothing is available
     fake.agents_allowed = True
     with make_client(fake, static_dir) as c:
         body = c.get("/api/v1/portal").json()
     assert validate(body) == [] and body["summary"]["available"] == 0
+    fake.run("M14")
+    fake.agents_allowed = False  # agentic functions stay restricted, the rest become available
+    with make_client(fake, static_dir) as c:
+        body = c.get("/api/v1/portal").json()
     reasons = {f["key"]: f["reason"] for f in body["features"]}
-    assert reasons["attach_pdf"] == "security_restricted"
-    assert reasons["search"] == "integration_pending"
+    assert reasons["attach_pdf"] is None and reasons["search"] is None and reasons["new_conversation"] == "security_restricted"
+    fake.agents_allowed = True
+    with make_client(fake, static_dir) as c:
+        body = c.get("/api/v1/portal").json()
+    assert validate(body) == [] and body["summary"]["available"] == 13
 
 
 def test_degraded_provider_is_not_operational(static_dir):
@@ -130,7 +141,7 @@ def test_end_user_api_never_exposes_internal_components(static_dir):
 
 
 # ---------------------------------------------------------------- HTTP security
-def test_read_only_and_security_headers(static_dir):
+def test_public_api_read_only_and_security_headers(static_dir):
     with make_client(FakeCore(), static_dir) as c:
         for method in ("post", "put", "patch", "delete"):
             assert getattr(c, method)("/api/v1/portal").status_code == 405
@@ -180,6 +191,18 @@ def test_self_registration_publishes_contract_and_starts():
     assert fake.registered["M02"]["state"] == "starting"
     assert fake.contracts == ["assistant.portal-status"]
     assert fake.registered["M02"]["manifest"]["runtime"]["service"] == "cdip-m02"
+
+
+def test_upgrade_re_registers_the_new_manifest_once():
+    fake = FakeCore(token=TOKEN)
+    fake.registered["M02"] = {"state": "running", "manifest": {"id": "M02", "version": "0.0.9"}}  # older version in M00
+    reg = _registrar(fake, TOKEN)
+    asyncio.run(reg.ensure_registered())
+    assert fake.registered["M02"]["manifest"]["version"] == yaml.safe_load((MODULE_DIR / "module.yaml").read_text())["version"]
+    assert fake.registered["M02"]["state"] == "starting"
+    fake.registered["M02"]["state"] = "running"
+    asyncio.run(reg.ensure_registered())  # same version: nothing is re-registered
+    assert fake.registered["M02"]["state"] == "running"
 
 
 def test_planned_m02_is_rejected_by_m00():

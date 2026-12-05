@@ -2,20 +2,21 @@
 # A feature is AVAILABLE only when ALL of these hold (otherwise it is shown as not available, never simulated):
 #   1. every provider is registered in M00, in state 'running' and with health 'ok';
 #   2. if agentic: M00 reports agent_execution_allowed (Harness + Guardrails + IAM operational);
-#   3. if uploads: document uploads are allowed (requires M14; disabled in this phase);
+#   3. if uploads: document uploads are allowed (authenticated users through M14; enabled since CR-0007 phase G);
 # CR-0007: providers point only to the 8 consolidated modules (M06->M05, M08/M09 retired, M10/M11->M07, M15/M16->M02).
+# Since phase G every function needs an authenticated session, so M14 is a provider of all of them.
 #   4. integrated: M02 implements the integration with the providers' published contracts.
 features:
-  - {key: new_conversation,     providers: [M07, M14], agentic: true,  uploads: false, integrated: false}
-  - {key: conversation_history, providers: [M07, M14],      agentic: false, uploads: false, integrated: false}
-  - {key: query,                providers: [M05, M07, M14], agentic: true,  uploads: false, integrated: false}
-  - {key: attach_pdf,           providers: [M03, M04, M14], agentic: false, uploads: true,  integrated: false}
-  - {key: my_documents,         providers: [M03, M14],           agentic: false, uploads: false, integrated: false}
-  - {key: document_library,     providers: [M03],                agentic: false, uploads: false, integrated: false}
-  - {key: document_viewer,      providers: [M03],           agentic: false, uploads: false, integrated: false}
-  - {key: processing_progress,  providers: [M03, M04],           agentic: false, uploads: false, integrated: false}
-  - {key: search,               providers: [M05],           agentic: false, uploads: false, integrated: false}
-  - {key: compare_documents,    providers: [M07],      agentic: true,  uploads: false, integrated: false}
-  - {key: research,             providers: [M05, M07], agentic: true, uploads: false, integrated: false}
-  - {key: references,           providers: [M07],           agentic: false, uploads: false, integrated: false}
-  - {key: my_reports,           providers: [M07, M14],           agentic: false, uploads: false, integrated: false}
+  - {key: new_conversation,     providers: [M07, M14], agentic: true,  uploads: false, integrated: true}
+  - {key: conversation_history, providers: [M07, M14],      agentic: false, uploads: false, integrated: true}
+  - {key: query,                providers: [M05, M07, M14], agentic: true,  uploads: false, integrated: true}
+  - {key: attach_pdf,           providers: [M03, M04, M14], agentic: false, uploads: true,  integrated: true}
+  - {key: my_documents,         providers: [M03, M14],           agentic: false, uploads: false, integrated: true}
+  - {key: document_library,     providers: [M03, M14],                agentic: false, uploads: false, integrated: true}
+  - {key: document_viewer,      providers: [M03, M14],           agentic: false, uploads: false, integrated: true}
+  - {key: processing_progress,  providers: [M03, M04, M14],           agentic: false, uploads: false, integrated: true}
+  - {key: search,               providers: [M05, M14],           agentic: false, uploads: false, integrated: true}
+  - {key: compare_documents,    providers: [M07, M14],      agentic: true,  uploads: false, integrated: true}
+  - {key: research,             providers: [M05, M07, M14], agentic: true, uploads: false, integrated: true}
+  - {key: references,           providers: [M07, M14],           agentic: false, uploads: false, integrated: true}
+  - {key: my_reports,           providers: [M07, M14],           agentic: false, uploads: false, integrated: true}

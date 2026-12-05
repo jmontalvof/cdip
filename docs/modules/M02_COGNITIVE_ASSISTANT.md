@@ -3,71 +3,84 @@
 | Campo | Valor |
 |---|---|
 | ID / slug | `M02` / `cognitive-assistant` |
-| Versión | 0.1.0 |
-| Estado | **CERRADO** (2026-12-04) dentro de su alcance estructural: portal en es-ES, disponibilidad real, sin funciones operativas, cargas y agentes bloqueados. Cambios solo con CR. |
+| Versión | 0.2.0 |
+| Estado | Implementado (CR-0007, fase G): portal funcional, backend-for-frontend y editor PDF |
 | Criticidad | high |
 | Paquete backend | `cdip_assistant` (`modules/m02_cognitive_assistant/backend/cdip_assistant`) |
-| Frontend | React 19 + TypeScript 6 + Vite 8 (`modules/m02_cognitive_assistant/frontend`), compilado y probado dentro de Docker |
-| Servicio | `cdip-m02` → `127.0.0.1:17002` (solo loopback; acceso remoto por túnel SSH) |
+| Frontend | React 19 + TypeScript 6 + Vite 8 + PDF.js 6.5.438 (`modules/m02_cognitive_assistant/frontend`), compilado y probado dentro de Docker |
+| Servicio | `cdip-m02` → `127.0.0.1:17002` (solo loopback; acceso remoto por túnel SSH). Red `cdip-net` |
 | Idioma | Español de España (es-ES), sin selector de idioma (ADR-018) |
-| Datos propios | Ninguno en esta fase |
-| Contrato publicado | `assistant.portal-status@1.0.0` (owner M02) |
-| Contratos consumidos | `core.health-report@^1.0`, `core.module-manifest@^1.0`, `core.lifecycle-command@^1.0`, `core.execution-context@^1.0` + API pública v1 de M00 |
-| Decisiones | DP-014 opción A (el portal es el frontend de M02), ADR-017 (separación del Dashboard), ADR-018 (es-ES), CR-0004 |
+| Datos propios | Ninguno persistente. Los documentos están en M03 y las conversaciones en M07. Las copias de trabajo del editor viven en tmpfs con caducidad |
+| Contrato publicado | `assistant.portal-status@1.0.0` |
+| Contratos consumidos | `core.*` de M00, `documents.document@^1.1`, `iam.introspection@^1.0`, `rag.conversation`, `rag.message`, `rag.stream-event` y `rag.diff` `@^1.0` |
+| Decisiones | DP-014 opción A, ADR-017, ADR-018, CR-0004, CR-0007 (fase G). Bibliotecas PDF: [PDF_EDITOR_EVALUATION.md](../architecture/PDF_EDITOR_EVALUATION.md) |
 
-## Propósito
+## Funciones (menú lateral)
 
-Portal **independiente** para el usuario final, separado del Dashboard administrativo (M01). Reúne en una sola interfaz:
-
-- nueva conversación e historial de conversaciones;
-- consulta en lenguaje natural;
-- adjuntar PDF, mis documentos y biblioteca documental;
-- visor de documentos y progreso de procesamiento;
-- buscar información, comparar documentos e investigar;
-- referencias y fuentes;
-- mis informes.
+| Menú | Qué hace |
+|---|---|
+| Nueva conversación | Asistente tipo chat con respuesta en streaming. Tareas: preguntar, resumir, extraer datos, comparar e informe. Modo «Preciso» o «Rápido». Ámbito: todos los documentos o los elegidos. Cada cita `[n]` abre el visor en la página y la zona citadas |
+| Historial | Conversaciones del usuario: buscar, abrir, renombrar y eliminar |
+| Mis documentos | Lista con versión, páginas, tamaño, fecha y estado de procesamiento en vivo (procesando, indexando, listo). Ver, editar, versiones, preguntar, descargar y eliminar |
+| Cargar PDF | Arrastrar y soltar varios PDF a la vez, con progreso de subida (máximo 2 simultáneas) y después de procesamiento, hasta «Listo» |
+| Visor PDF | PDF.js: navegación, zoom, texto seleccionable, elección de versión, descarga y resaltado de la zona citada |
+| Editor PDF | Edición real sobre una copia: girar, eliminar, reordenar e insertar páginas; combinar con otro documento; dividir en documentos nuevos; añadir texto e imágenes; resaltar; comentarios y cuadros de texto; sustituir texto cuando es viable; propuesta de la IA con vista previa. Validación de fidelidad, vista previa con el original al lado, confirmación y guardado como nueva versión |
+| Versiones | Historial con número, fecha, autor, versión de origen, descripción del cambio, resultado de validación, SHA-256 y tamaño. Ver, descargar, comparar con la anterior, recuperar una versión (se crea una nueva) y subir una versión editada fuera de la plataforma |
+| Comparar documentos | Diferencias deterministas por líneas entre dos documentos o versiones, con enlaces a la página de cada lado, y explicación opcional con IA |
+| Informes | Informe ejecutivo, resumen o datos clave de los documentos elegidos, con citas; descarga en Markdown |
+| Configuración | Cuenta, tema (claro, oscuro, tecnológico), modo de respuesta por defecto y cambio de contraseña |
 
 ## Principios
 
-1. **No simular nada.** Cada función muestra su disponibilidad **real**, calculada solo con datos de M00. Una función es
-   `AVAILABLE` solo si se cumplen todas estas condiciones:
-   - todos sus servicios proveedores están registrados, en ejecución y con salud correcta;
-   - la seguridad lo permite: ejecución de agentes autorizada por M00 y cargas habilitadas (requiere M14);
-   - M02 implementa la integración con los contratos de esos proveedores.
+1. **Nada simulado.** Todas las funciones usan los servicios reales. La disponibilidad pública
+   (`/api/v1/portal`, contrato `assistant.portal-status@1.0.0`) sigue calculándose con datos de M00: una función solo es
+   `AVAILABLE` si sus proveedores (entre ellos M14 en todas) están en ejecución y sanos, y la seguridad lo permite.
+2. **Sin detalles internos para el usuario.** El navegador nunca ve IDs de módulo, nombres de servicio, URL internas,
+   nombres de modelos ni tokens. Los alias del proxy son neutros (`files`, `content`, `search`, `assistant`). Los
+   errores de los módulos se devuelven con su código y su mensaje en español, sin detalles internos.
+3. **El usuario es quien actúa.** M02 inicia la sesión en M14 con su identidad de servicio, pero todas las llamadas a
+   los módulos llevan el token **del usuario**: cada módulo aplica su propio control de acceso (documentos propios,
+   roles). M02 nunca amplía los permisos del usuario.
+4. **Desacoplamiento y aislamiento de fallos.** No importa código de otros módulos. Sin `depends_on`. Si M00 cae, el
+   portal y las funciones del usuario siguen funcionando (la disponibilidad pública pasa a «Sin comprobar»). Si un módulo
+   cae, solo fallan sus funciones, con un mensaje claro.
 
-   En esta fase ninguna se cumple. **Las 13 funciones aparecen como "No disponible todavía"**: la consulta, adjuntar y
-   enviar están deshabilitados, y no existe ningún formulario ni campo de fichero. No se muestran respuestas, documentos,
-   conversaciones ni progresos ficticios.
-2. **Sin detalles internos para el usuario.** El catálogo y los IDs de los proveedores (`config/features.yaml`) nunca salen
-   del backend. El contrato `assistant.portal-status` solo admite `key`, `status`, `available` y un `reason` genérico, con
-   `additionalProperties: false`. La interfaz no menciona módulos, el núcleo, contratos ni servicios internos. Los IDs de
-   correlación que genera el servidor tienen prefijo neutro (`req-`).
-3. **Desacoplamiento.** No importa código de M00 ni de M01 (ARCH002/ARCH003). Tiene su propio diccionario i18n, su
-   propio cliente de M00 y su propio M00 simulado para pruebas. El navegador solo habla con M02.
-4. **Aislamiento de fallos.** Sin `depends_on`. Si M00 cae, el portal sigue sirviéndose y todas las funciones pasan a
-   `UNKNOWN` ("Sin comprobar"). Si M01 cae, M02 no se ve afectado, y viceversa.
-5. **Solo lectura en esta fase.** Únicamente GET y HEAD; cualquier otro método devuelve 405. Harness y Guardrails siguen en
-   `fail_closed`.
+## Seguridad
+
+- **Sesión:** token opaco de M14 en una cookie `HttpOnly`, `SameSite=Strict` y `Path=/` (con `Secure` si se publica por
+  HTTPS: `CDIP_M02_COOKIE_SECURE=true`). El token no es accesible desde JavaScript.
+- **CSRF:** toda petición que modifica datos exige la cabecera `X-CDIP-Request: 1` y, si el navegador envía `Origin`,
+  que sea el mismo origen. CORS no está habilitado.
+- **Proxy con lista blanca** de método y ruta por servicio. Endpoints de servicio, métricas y eventos no son accesibles.
+  Cuerpos JSON de hasta 1 MiB; las subidas se transmiten en streaming hasta el repositorio, que aplica su límite.
+- **CSP** sin orígenes externos: `script-src 'self' 'wasm-unsafe-eval'` (solo WebAssembly de PDF.js), `worker-src 'self'
+  blob:`, `connect-src 'self'`, `form-action 'none'`, `frame-ancestors 'none'`.
+- **Editor:** las sesiones de edición son privadas (otro usuario recibe 404), con un máximo de 3 por usuario y 8 en
+  total, caducidad de 1 h, tamaño máximo de 50 MiB y 1000 páginas, y 2 trabajos simultáneos. Nunca se eluden firmas ni
+  restricciones del autor.
+- Contenedor no root, `read_only`, `cap_drop: ALL`, `no-new-privileges`; límites de 1,5 CPU, 1280 MiB (incluye el tmpfs
+  de 512 MiB de las copias de trabajo) y 128 PIDs. Anti-SSRF: solo hosts `cdip-*` o loopback.
 
 ## API
 
 | Método y ruta | Descripción |
 |---|---|
-| `GET /health/live` | Liveness |
-| `GET /health/ready` | Readiness (`core.health-report`): `ok`, `degraded` si M00 no está accesible, `down` sin frontend |
-| `GET /metrics` | Prometheus (`cdip_m02_*`), solo para operadores |
-| `GET /api/v1/portal` | `assistant.portal-status@1.0.0`: disponibilidad real de las 13 funciones |
-| `GET /api/v1/config` | Nombre de la plataforma, idioma y versión |
-| `GET /*` | Frontend estático (SPA) con CSP estricta (`form-action 'none'`) |
+| `GET /health/live`, `GET /health/ready`, `GET /metrics` | Operación (`cdip_m02_*`: peticiones, inicios de sesión, proxy, editor) |
+| `GET /api/v1/portal`, `GET /api/v1/config` | Públicas y de solo lectura (cualquier otro método: 405) |
+| `POST /api/v2/session/login`, `POST /api/v2/session/logout`, `GET /api/v2/session`, `POST /api/v2/session/password` | Sesión |
+| `GET /api/v2/documents/{id}/processing` | Estado agregado: extracción (M04) e índice (M05) de la versión actual |
+| `GET|POST|PATCH|DELETE /api/v2/{files,content,search,assistant}/…` | Proxy con lista blanca hacia M03, M04, M05 y M07 |
+| `POST /api/v2/editor/sessions` y `GET /api/v2/editor/sessions[/{id}]` | Abrir (análisis incluido) y consultar copias de trabajo |
+| `GET /api/v2/editor/sessions/{id}/draft.pdf` y `/original.pdf` | Borrador y original para la vista previa |
+| `POST /api/v2/editor/sessions/{id}/operations`, `/undo`, `/validate`, `/commit`, `/split` y `DELETE …/{id}` | Edición, validación, confirmación (`confirm: true`), división y descarte |
 
-## Motivos de no disponibilidad (texto que ve el usuario)
+## Editor PDF y fidelidad
 
-| `reason` | Texto |
-|---|---|
-| `service_pending` | Esta función se activará cuando el servicio que la proporciona esté en funcionamiento. |
-| `security_restricted` | Esta función está desactivada por la política de seguridad vigente. |
-| `integration_pending` | Esta función está en preparación. |
-| `platform_unreachable` | No se ha podido comprobar la disponibilidad en este momento. Inténtalo de nuevo en unos instantes. |
+Ver [PDF_EDITOR_EVALUATION.md](../architecture/PDF_EDITOR_EVALUATION.md). En resumen: análisis previo, operaciones
+selectivas sobre una copia con zonas declaradas, validación estructural, de propiedades y visual (render del original
+y del borrador con PDFium; cualquier píxel distinto fuera de las zonas hace fallar la validación), vista previa,
+confirmación y guardado como nueva versión con descripción e informe de validación. El repositorio reprocesa la versión
+y el índice la activa solo cuando termina; hasta entonces búsquedas y asistente usan la versión anterior.
 
 ## Registro en M00
 
@@ -87,13 +100,19 @@ la readiness no depende del tráfico del usuario.
 - El cliente HTTP usa `keepalive_expiry=2 s` y el servidor `timeout_keep_alive=75 s`, para evitar la carrera de keep-alive.
 - Los IDs de correlación se generan con `crypto.getRandomValues`, que funciona en contextos HTTP no seguros (túnel SSH).
 
-## Seguridad
+## Pruebas
 
-- Bind en loopback (`127.0.0.1:17002`).
-- Contenedor no root, `read_only`, `cap_drop: ALL`, `no-new-privileges`; límites de 0,5 CPU, 192 MiB y 64 PIDs.
-- Cabeceras CSP sin orígenes externos, `X-Frame-Options: DENY`, `nosniff` y `no-referrer`.
-- Anti-SSRF: solo hosts `cdip-*` o loopback.
-- Cargas documentales deshabilitadas por código (`UPLOADS_ALLOWED = False`) hasta M14.
+- **Backend** (`tests/`, 75): disponibilidad y contrato; configuración fail-closed; sesión y cookie; CSRF; lista blanca
+  del proxy; token del usuario (nunca el de servicio); errores sin detalles internos; streaming NDJSON y subidas; motor
+  de edición con PDF reales (cada operación supera la validación; los cambios fuera de zona, los de metadatos, las firmas
+  y las restricciones se detectan o se respetan); flujo completo del editor y privacidad de sus sesiones.
+- **Frontend** (Vitest, 19, dentro de la build Docker): rutas, enlaces de cita, formato, rangos de páginas, geometría de
+  selección, menú de 10 entradas, español sin nombres internos.
+- **E2E con navegador real** (`scripts/m02_e2e.sh portal`, 12): login y cookie segura, menú, carga múltiple hasta
+  «Listo», visor y descarga idéntica byte a byte, chat con cita que abre la página, editor (selección real →
+  sustitución, comentario, giro → validación → confirmación → versión 2 → reindexado), comparación y recuperación de
+  versión, informe y descarga, división, temas y móvil, aislamiento entre usuarios y limpieza.
+- **Aislamiento** (`scripts/m02_isolation_check.sh`): con M00 parado se ejecuta `scripts/m02_e2e.sh outage`.
 
 ## Acceso
 
@@ -101,27 +120,10 @@ la readiness no depende del tráfico del usuario.
 ssh -N -L 17002:127.0.0.1:17002 <usuario>@<host-del-VPS>
 ```
 
-Después, abrir `http://localhost:17002`. El Dashboard (M01) enlaza al portal cuando M02 está operativo (CR-0003, parte B).
-
-## Pruebas
-
-- `modules/m02_cognitive_assistant/tests/`: backend (pytest).
-- `modules/m02_cognitive_assistant/frontend/src/*.test.ts(x)`: frontend (Vitest, dentro de la build Docker).
-- `tests/platform/test_m02_integration.py`: integración con el M00 real.
-- `modules/m02_cognitive_assistant/e2e/`: E2E con Playwright contra los contenedores desplegados.
-
-## Adaptación a resoluciones (validación visual del 2026-12-04)
-
-- **Menú lateral:** la etiqueta ocupa una línea completa y el estado («No disponible todavía») aparece debajo. Antes, la
-  píldora de estado comprimía las etiquetas a dos líneas y, a 1024 px, sobresalía del menú.
-- **Hasta 1100 px:** el panel de referencias y progreso pasa debajo de la conversación y se desplaza toda la página. Antes
-  se superponía al contenido.
-- **Hasta 760 px:** una sola columna; el menú se muestra encima del contenido y se pliega con ☰.
-- **Prueba E2E:** `test_layout_adapts_without_clipped_text` comprueba 6 resoluciones, de 1920×1080 a 390×844, sin
-  desplazamiento horizontal, sin texto recortado y sin texto fuera de pantalla.
+Después, abrir `http://localhost:17002` e iniciar sesión con un usuario de la plataforma (alta por un administrador en
+el Dashboard).
 
 ## Limitaciones
 
-- Todas las funciones dependen de módulos todavía no implementados (M03–M16). El portal es honesto, pero aún no es
-  funcional.
-- Sin autenticación (pendiente de M14). Exposición exclusiva por loopback y túnel SSH.
+- Ver las limitaciones del editor en [PDF_EDITOR_EVALUATION.md](../architecture/PDF_EDITOR_EVALUATION.md).
+- El modo «Rápido» del asistente responde antes pero cita con menos regularidad que el modo «Preciso» (por defecto).

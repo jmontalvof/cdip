@@ -191,3 +191,26 @@ Revertir los commits de la consolidación. Los volúmenes de datos `cdip-*` se c
 - **Regresión:**
   - `validate.sh`: 475 pasan y 6/6 PASS;
   - E2E: M01 17/17, M02 15/15, M03 5/5, M04 8/8 y M05 4/4.
+
+### Fase G — M02 portal de usuario y editor PDF (2026-12-05)
+
+- **M02 0.2.0:** backend-for-frontend con sesión de M14 (cookie `HttpOnly` + `SameSite=Strict`, CSRF `X-CDIP-Request`),
+  proxy con lista blanca hacia M03/M04/M05/M07 con el token del usuario, estado de procesamiento agregado y editor PDF
+  (pikepdf/QPDF + pypdfium2; PyMuPDF descartado por AGPL) con validación de fidelidad §11. Frontend React con PDF.js
+  6.5.438 y las 10 entradas de menú. Ver `docs/modules/M02_COGNITIVE_ASSISTANT.md` y
+  `docs/architecture/PDF_EDITOR_EVALUATION.md`.
+- **M02:** se vuelve a registrar en M00 cuando cambia la versión de su manifiesto (antes M00 conservaba el 0.1.0).
+  Todas las funciones del portal tienen a M14 como proveedor; `UPLOADS_ALLOWED=True` (solo usuarios autenticados).
+- **M07 (regresión):** la extracción sobre documentos elegidos usa los fragmentos de todo el documento (como el resumen):
+  una instrucción genérica no es una consulta de búsqueda. Prueba unitaria nueva.
+- **M02, M05 y M07:** `/metrics` publica `process_max_rss_bytes` (preparación de la fase H).
+- **Pruebas:**
+  - M02 backend 79/79 (disponibilidad, BFF, motor de edición con PDF reales y sabotaje detectado); Vitest 19/19.
+  - E2E con navegador real `scripts/m02_e2e.sh portal`: 12/12 (login seguro, carga múltiple, visor y descarga idéntica,
+    chat con cita que abre la página, editor → validación → confirmación → versión 2 → reindexado, comparar y recuperar,
+    informe, dividir, temas y móvil, aislamiento entre usuarios, limpieza). `outage` (M00 parado): 1/1.
+  - Fallos reales encontrados y corregidos con la E2E: carrera al recargar el borrador en PDF.js, `data-testid`
+    duplicado, desbordamiento horizontal en móvil, extracción sin evidencia en M07.
+- **Regresión:** `validate.sh` 526 passed, 6/6 PASS (recursos ajenos sin cambios: 86 contenedores, 40 redes, 70
+  volúmenes); E2E M01 17/17, M03 5/5, M04 8/8, M05 4/4, M07 9/9, M02 12/12; aislamiento M02 (M00, M01 y M02 parados por
+  turnos) correcto.
