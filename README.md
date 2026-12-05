@@ -7,18 +7,21 @@ con Agent Harness, Guardrails y AI Evals desde el diseño.
 
 CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOURCES.md](PROTECTED_RESOURCES.md)).
 
-## Estado actual — Fase 3: M00 Core + M01 Dashboard + M02 Asistente cognitivo + M03 Repositorio documental
+## Estado actual — directiva final (CR-0007): ocho módulos implementados
 
 | Módulo | Estado |
 |---|---|
-| M00 — Core | **Implementado, cerrado y congelado** ([CR-0000](docs/change-control/CR-0000-M00-BASELINE.md)) |
-| M01 — Dashboard administrativo | **Implementado y cerrado** (`fac8696`); interfaz en español (CR-0003). `127.0.0.1:17001` — ver [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
-| M02 — Asistente cognitivo (portal del usuario final) | **Implementado y cerrado** (CR-0004, 2026-12-04; alcance estructural, sin funciones operativas hasta M03–M16). `127.0.0.1:17002` — ver [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
-| M03 — Repositorio documental | **Implementado y cerrado** (CR-0006, 2026-12-04). Sin puertos en el host; PostgreSQL propio; **escrituras bloqueadas hasta M14** — ver [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
-| M14 — Seguridad e identidad | **Implementado** (CR-0007): autenticación, roles ADMINISTRADOR/USUARIO, sesiones y auditoría — ver [docs/modules/M14_SECURITY_IAM.md](docs/modules/M14_SECURITY_IAM.md) |
-| M04 | Implementado (CR-0007, fase D): inteligencia documental (extracción, OCR, tablas, fragmentación). |
-| M05 | Implementado (CR-0007, fase E): motor vectorial (bge-m3 local, pgvector, búsqueda híbrida). |
-| M07 | Implementado (CR-0007, fase F): motor RAG local con citas verificables, streaming y guardrails. |
+| M00 — Núcleo | Implementado, cerrado y congelado ([CR-0000](docs/change-control/CR-0000-M00-BASELINE.md)). `127.0.0.1:17000` |
+| M01 — Panel administrativo | 0.2.0 (fase H): solo administradores, métricas reales, usuarios y auditoría. `127.0.0.1:17001` — [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
+| M02 — Asistente cognitivo | 0.2.0 (fase G): portal de usuario, asistente con citas, visor, editor PDF con fidelidad, versiones, comparación e informes. `127.0.0.1:17002` — [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
+| M03 — Repositorio documental | Implementado (CR-0006/CR-0007): versiones con SHA-256, escrituras con identidad de M14 — [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
+| M04 — Inteligencia documental | Implementado (fase D): extracción, OCR, tablas y fragmentación |
+| M05 — Motor vectorial | Implementado (fase E): bge-m3 local, pgvector, búsqueda híbrida, activación de versiones |
+| M07 — Motor RAG | Implementado (fase F): asistente local con citas verificables, streaming y salvaguardas |
+| M14 — Seguridad e identidad | Implementado (fase C): autenticación, roles, sesiones, identidades de servicio y auditoría |
+
+Manuales: [usuario](docs/deliverables/MANUAL_USUARIO.md), [administración](docs/deliverables/MANUAL_ADMINISTRADOR.md) e
+[informe técnico](docs/deliverables/INFORME_TECNICO.md). Entregables finales: `scripts/build_deliverables.sh`.
 
 Arquitectura definitiva de **ocho módulos** (CR-0007, ADR-020): ver [MODULE_CATALOG.md](MODULE_CATALOG.md).
 

@@ -17,7 +17,7 @@ Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change
 | Módulo | Nombre | Estado | Contenedor(es) | Commit |
 |---|---|---|---|---|
 | M00 | Núcleo | Cerrado (congelado; baseline firmado CR-0007) | `cdip-core` | `21b12c3` |
-| M01 | Panel administrativo | Implementado 0.2.0 (fase H): admin, métricas reales, usuarios, auditoría | `cdip-m01` | fase H |
+| M01 | Panel administrativo | Implementado 0.2.0 (fase H): admin, métricas reales, usuarios, auditoría | `cdip-m01` | `17267ba` |
 | M02 | Asistente cognitivo | Implementado 0.2.0 (fase G): portal, BFF, editor PDF con fidelidad | `cdip-m02` | `9d0cbff` |
 | M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
 | M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | `3df7473` |
@@ -41,9 +41,9 @@ M15/M16→M02.
 | E | M05 pgvector, bge-m3, búsqueda híbrida, reindexación | Hecho `16f2178` |
 | F | M07 RAG con Ollama, citas, guardrails, streaming | Hecho `0e0072c` |
 | G | M02 portal, visor y editor PDF con fidelidad | Hecho `9d0cbff` |
-| H | M01 métricas reales | Hecho (commit de fase H) |
-| I | Integración y despliegue | EN CURSO |
-| J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Pendiente |
+| H | M01 métricas reales | Hecho `17267ba` |
+| I | Integración y despliegue | Hecho (commit final) |
+| J | Pruebas completas, entregables en `reports/local/finished-cdip/` | Hecho (commit final) — FINISHED |
 
 ## 4. Decisiones arquitectónicas vigentes
 
@@ -147,13 +147,19 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   vistas admin, usuarios y auditoría, API cerrada sin sesión, autorrefresco con ventana de 6,2 s). Doc M01 actualizada.
 - Siguiente: regresión completa (validate + E2E de todos + aislamiento M01/M02), evidencias CR-0007, commit fase H.
 
-## 5f. Fases I y J — EN CURSO
+## 5f. Fases I y J — CERRADAS: FINISHED
 
 - Preparado: `tests/system/test_system.py` + `scripts/system_tests.sh` (prepare → reinicio de todos los contenedores
   CDIP → verify, corrupt, security, caída/recuperación de cdip-ollama, endurecimiento); manuales y informe técnico en
   `docs/deliverables/`; `scripts/build_deliverables.sh` + `scripts/build_deliverables.py` (PDF, diagrama, inventario,
   evidencias, SHA256SUMS, ZIP en `reports/local/finished-cdip/`); ADR-024/025; README actualizado.
-- Siguiente: ejecutar `scripts/system_tests.sh`, corregir fallos, generar entregables, informe final §19, commit y push.
+- HECHO: `scripts/system_tests.sh` rc=0 — prepare 28/28 (fidelidad independiente: metadatos, XMP, marcadores, formularios,
+  enlaces, fuentes, 0 píxeles fuera de zona; v2 activa y solo v2 servida), verify tras reiniciar todo 6/6, corrupt 5/5,
+  security 13/13, ollama_down 4/4, ollama_up 2/2, endurecimiento OK (solo 127.0.0.1:17000-17002; sin secretos en env).
+- HECHO: integración real M14 7/7, M04 9/9, M05 7/7, M07 15/15, M03 aislado 17/17 + 6 fases, M04 unit en imagen 25/25;
+  entregables en `reports/local/finished-cdip/` (`cdip-finished-20261205.zip`, PDFs, diagrama, inventario, evidencias,
+  SHA256SUMS); informe final `docs/deliverables/INFORME_FINAL.md` (estado FINISHED).
+- Para regenerar: `scripts/system_tests.sh` y `scripts/build_deliverables.sh`.
 
 ## 6. Requisitos pendientes por fase (resumen de la directiva)
 
