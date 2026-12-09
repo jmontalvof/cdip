@@ -152,23 +152,7 @@ export function moveItem(order: number[], index: number, delta: number): number[
   return next;
 }
 
-// ---------------------------------------------------------------- answers: text with [n] citation markers
-export type Segment = { kind: "text"; text: string } | { kind: "cite"; n: number };
-export function splitCitations(text: string, valid: Set<number>): Segment[] {
-  const out: Segment[] = [];
-  const rx = /\[(\d{1,2})\]/g;
-  let last = 0, m: RegExpExecArray | null;
-  while ((m = rx.exec(text))) {
-    const n = Number(m[1]);
-    if (!valid.has(n)) continue;
-    if (m.index > last) out.push({ kind: "text", text: text.slice(last, m.index) });
-    out.push({ kind: "cite", n });
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
-  return out;
-}
-
+// ---------------------------------------------------------------- answers
 export function conversationTitle(question: string, prefix = ""): string {
   const clean = question.replace(/\s+/g, " ").trim();
   const title = `${prefix}${clean}`;

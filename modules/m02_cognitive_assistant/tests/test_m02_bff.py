@@ -103,10 +103,11 @@ class Upstreams:
             if path == "/api/v1/conversations":
                 return httpx.Response(503, json={"error": {"code": "database_unavailable", "message": "cdip-pg caído"}})
         if host == "cdip-m04" and path == "/api/v1/jobs":
-            return httpx.Response(200, json={"items": [{"version": 1, "status": "done", "progress": 100, "stage": "completado"}]})
+            return httpx.Response(200, json={"items": [{"version": 1, "status": "done", "progress": 100, "stage": "completado",
+                                                                "pages_done": 4, "pages_total": 4}]})
         if host == "cdip-m05":
             if path == "/api/v1/jobs":
-                return httpx.Response(200, json={"items": [{"version": 1, "status": "done", "progress": 100}]})
+                return httpx.Response(200, json={"items": [{"version": 1, "status": "done", "progress": 100, "chunks_done": 6, "chunks_total": 6}]})
             if path.startswith("/api/v1/documents/"):
                 return httpx.Response(200, json={"active_version": 1, "latest_version": 1})
         return httpx.Response(404, json={"error": {"code": "not_found", "message": "No existe."}})
@@ -246,6 +247,9 @@ def test_processing_status_is_aggregated(env):
     login(c)
     p = c.get(f"/api/v2/documents/{DOC}/processing").json()
     assert p["status"] == "ready" and p["searchable_version"] == 1 and p["stages"]["extraction"]["status"] == "done"
+    # real progress of each stage: pages extracted and fragments indexed
+    assert (p["stages"]["extraction"]["done"], p["stages"]["extraction"]["total"]) == (4, 4)
+    assert (p["stages"]["index"]["done"], p["stages"]["index"]["total"]) == (6, 6)
 
 
 # ------------------------------------------------------------------ editor API

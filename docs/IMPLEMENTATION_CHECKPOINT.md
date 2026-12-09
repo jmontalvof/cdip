@@ -3,7 +3,7 @@
 Documento de recuperación ante interrupciones. Se actualiza **después de cada fase validada** (directiva final, CR-0007).
 Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change-control/CR-0007-CONSOLIDATION-8-MODULES.md`.
 
-**Última actualización:** 2026-12-04 — fases D (`3df7473`), E (`16f2178`) y F cerradas; siguiente: fase G (portal M02 + editor PDF).
+**Última actualización:** 2026-12-09 — CR-0008 (M02 0.2.1: adjuntar en el chat, progreso por etapas, Markdown seguro). Fases A–J cerradas.
 
 ## 1. Cómo retomar
 
@@ -18,7 +18,7 @@ Fuente de verdad del estado: `git log` en `develop`, este fichero y `docs/change
 |---|---|---|---|---|
 | M00 | Núcleo | Cerrado (congelado; baseline firmado CR-0007) | `cdip-core` | `21b12c3` |
 | M01 | Panel administrativo | Implementado 0.2.0 (fase H): admin, métricas reales, usuarios, auditoría | `cdip-m01` | `17267ba` |
-| M02 | Asistente cognitivo | Implementado 0.2.0 (fase G): portal, BFF, editor PDF con fidelidad | `cdip-m02` | `9d0cbff` |
+| M02 | Asistente cognitivo | Implementado 0.2.1 (fase G + CR-0008): portal, BFF, editor PDF con fidelidad, adjuntar en el chat | `cdip-m02` | CR-0008 |
 | M03 | Repositorio documental | Cerrado (CR-0006) + escrituras autenticadas (CR-0007 C) | `cdip-m03`, `cdip-m03-db` | `60fe7c2` |
 | M04 | Inteligencia documental | Implementado (fase D) | `cdip-m04` | `3df7473` |
 | M05 | Motor vectorial | Implementado (fase E) | `cdip-m05` | `16f2178` |
@@ -199,3 +199,26 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   M07 9/9; sistema 6/6 fases; recursos ajenos sin cambios. Activo al cierre: Ollama local (configuración 1).
 - Pendiente de validación: proveedores externos con credenciales reales (no facilitadas).
 - Embeddings (M05) NO cambian: el cambio de LLM no reindexa.
+
+## 9. CR-0008 — Auditoría de M02 (adjuntar en el chat, progreso, Markdown, historial)
+
+- Reproducido en navegador real (2026-12-09):
+  - R1: «Adjuntar PDF» salía del chat y perdía la pregunta;
+  - R2: al reabrir una conversación no se recuperaba la selección de documentos;
+  - R3: Markdown en crudo;
+  - R4: progreso sin etapas.
+  «Nueva conversación» funcionaba (no reproducido).
+- Hecho y DESPLEGADO (M02 0.2.1, re-registrado en M00):
+  - `useUploadQueue` compartido entre la carga y el chat;
+  - `ProcessingSteps` (subida, página x de y, fragmento x de y), con `done`/`total` en el BFF;
+  - borrador por conversación en `sessionStorage`;
+  - recuperación de la selección desde `document_ids`;
+  - envío bloqueado hasta que la selección esté lista;
+  - `markdown.ts` (sin HTML, sin dependencias);
+  - `splitCitations` eliminado.
+- RAG acotado: M07 reenvía `document_ids` y M05 filtra en SQL. La E2E lo demuestra con un documento contradictorio no seleccionado.
+- Pruebas: backend M02 77, Vitest 29, E2E M02 13/13 (nueva `test_05b`; `test_03` con etapas).
+- Regresión: validate 6/6 (561 passed); integración M07 20/20; E2E M01 23, M02 13, M03 5, M04 8, M05 4, M07 9;
+  sistema 6/6 fases; recursos ajenos sin cambios.
+- Estado: CERRADA. Cuentas de laboratorio desactivadas de nuevo. ZIP consolidado regenerado en `reports/local/finished-cdip/`.
+- Nota: las E2E reactivan `e2e.portal.a`/`e2e.portal.b`; se desactivan de nuevo al terminar (cierre §7).

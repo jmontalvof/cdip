@@ -8,7 +8,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m02_cognitive_assistant/Dockerfile
-    image: cdip-m02:0.2.0
+    image: cdip-m02:0.2.1
     container_name: cdip-m02
     hostname: cdip-m02
     environment:

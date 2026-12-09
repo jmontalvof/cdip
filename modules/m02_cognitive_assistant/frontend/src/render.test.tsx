@@ -1,6 +1,7 @@
 // Portal rendering: Spanish only, the 10 menu entries, no internal components, no tokens in the page.
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
+import { AnswerText } from "./components/Common";
 import { Login } from "./components/Login";
 import { Sidebar, TopBar } from "./components/Shell";
 import dictionary from "../../i18n/es-ES.json";
@@ -59,5 +60,20 @@ describe("dictionary", () => {
       expect(v, k).not.toMatch(INTERNAL);
       expect(v.trim(), k).not.toBe("");
     }
+  });
+});
+
+describe("assistant answers (safe Markdown)", () => {
+  const cite = { n: 1, document_id: "01a242ef-8121-7c2b-8547-77e3269477ad", title: "Normativa", version: 2, page: 3 };
+  it("renders lists, bold and citation links to the cited version and page", () => {
+    const html = renderToString(<AnswerText text={"**Plazos:**\n\n- Facturas: **seis años** [1]\n- Contratos: diez años"} citations={[cite]} />);
+    expect(html).toContain("<ul><li><p>Facturas: <strong>seis años</strong> <a class=\"cite\"");
+    expect(html).toContain('href="#/visor/01a242ef-8121-7c2b-8547-77e3269477ad?v=2&amp;p=3"');
+    expect(html).not.toContain("**");
+  });
+  it("never interprets HTML or links written by the model", () => {
+    const html = renderToString(<AnswerText text={'<script>alert(1)</script> <img src=x onerror="alert(2)"> [clic](javascript:alert(3))'} citations={[]} />);
+    expect(html).not.toMatch(/<script|<img|javascript:|onerror="/);
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 });

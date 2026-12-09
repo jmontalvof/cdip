@@ -67,6 +67,9 @@ DOCS = {
     f"procedimiento-{TAG}.pdf": pdf([[f"Procedimiento de compras {TAG}", "Toda compra superior a cinco mil euros requiere tres ofertas."],
                                      ["El plazo de pago a proveedores es de treinta dias."]]),
 }
+# Attached from the chat (CR-0008). Contradicts «procedimiento» on purpose: only the SELECTED document may be used.
+PAGOS = (f"pagos-{TAG}.pdf", pdf([[f"Politica de pagos {TAG}", "El plazo de pago a proveedores es de sesenta dias naturales."],
+                                  ["Los anticipos requieren la firma del director financiero."]]))
 
 
 def step(name: str, **data) -> None:
@@ -236,6 +239,12 @@ def test_03_multi_upload_with_progress_until_processed(page_a, state, tmp_path_f
     for doc in state["docs"].values():
         wait_ready(page_a, doc, 1)
     expect(page_a.locator('[data-testid="upload-item"] [data-testid="processing-status"][data-status="ready"]')).to_have_count(2, timeout=30000)
+    # real progress per stage (CR-0008): upload, text extraction (pages) and search index (fragments), all completed
+    for sid in ("step-upload", "step-extraction", "step-index"):
+        expect(page_a.locator(f'[data-testid="upload-item"] [data-testid="{sid}"][data-status="ok"]')).to_have_count(2)
+    norm_row = page_a.locator('[data-testid="upload-item"]', has_text=f"normativa-{TAG}.pdf")
+    expect(norm_row.get_by_test_id("step-extraction")).to_contain_text("página 3 de 3")
+    expect(norm_row.get_by_test_id("step-index")).to_contain_text(re.compile(r"fragmento (\d+) de \1"))
     shot(page_a, "03-upload-processed")
     step("upload", documents=len(state["docs"]), processing_s=round(time.time() - t0, 1))
 
@@ -275,6 +284,7 @@ def test_05_chat_answer_with_citation_that_opens_the_page(page_a, state):
     text = answer.inner_text()
     assert "seis" in text.lower() or "6" in text, text
     shot(page_a, "05-chat-answer")
+    state["conv"] = page_a.get_by_test_id("view-chat").get_attribute("data-conversation")
     step("chat", seconds=round(time.time() - t0, 1), answer=text[:300])
     source = answer.get_by_test_id("citation-source").first
     href = source.get_attribute("href")
@@ -291,6 +301,108 @@ def test_05_chat_answer_with_citation_that_opens_the_page(page_a, state):
     # history lists the conversation
     page_a.goto(BASE + "/#/historial")
     expect(page_a.get_by_test_id("history-item").first).to_be_visible()
+
+
+def rendered_answer_is_clean(answer, raw: str) -> None:
+    """Safe Markdown: no literal markers left, real elements when the model used them, no HTML from the model."""
+    shown = answer.locator(".answer-text").first
+    text = shown.inner_text()
+    assert "**" not in text and not re.search(r"^\s*[-*] |^#+ ", text, re.M), text
+    if re.search(r"\*\*\S", raw):
+        assert shown.locator("strong").count() > 0
+    if re.search(r"^\s*[-*] \S", raw, re.M):
+        assert shown.locator("li").count() > 0
+    assert shown.locator("script, img, iframe, a:not(.cite)").count() == 0
+
+
+@pytestmark_portal
+def test_05b_chat_attach_keeps_conversation_scope_markdown_and_history(page_a, state, tmp_path_factory):
+    norm, conv = state["docs"][f"normativa-{TAG}.pdf"], state["conv"]
+    proc_doc = state["docs"][f"procedimiento-{TAG}.pdf"]
+    # 1) reopening the conversation restores its document selection (that of its last question)
+    page_a.goto(BASE + "/#/historial")
+    page_a.goto(BASE + f"/#/chat/{conv}")
+    expect(page_a.get_by_test_id("message-assistant")).to_have_count(1, timeout=15000)
+    expect(page_a.locator(f'[data-testid="doc-option"][data-doc-id="{norm}"]')).to_have_attribute("aria-pressed", "true")
+    # 2) a PDF attached from the chat is uploaded THERE: same conversation, question and selection are kept
+    question = "¿Cuál es el plazo de pago a proveedores?"
+    page_a.get_by_test_id("chat-input").fill(question)
+    f = tmp_path_factory.mktemp("chat") / PAGOS[0]
+    f.write_bytes(PAGOS[1])
+    page_a.get_by_test_id("chat-attach-input").set_input_files(str(f))
+    item = page_a.get_by_test_id("chat-upload-item")
+    expect(item.get_by_test_id("step-upload")).to_have_attribute("data-status", "ok", timeout=60000)
+    assert page_a.get_by_test_id("app").get_attribute("data-route") == "chat"
+    assert page_a.get_by_test_id("view-chat").get_attribute("data-conversation") == conv
+    assert page_a.get_by_test_id("chat-input").input_value() == question
+    pagos = page_a.request.get(BASE + "/api/v2/files/documents?limit=100").json()["items"]
+    pagos = next(d["id"] for d in pagos if (d["current"] or {}).get("original_filename") == PAGOS[0])
+    state["chat_docs"] = [pagos]
+    expect(page_a.locator(f'[data-testid="doc-option"][data-doc-id="{pagos}"]')).to_have_attribute("aria-pressed", "true", timeout=15000)
+    expect(page_a.locator(f'[data-testid="doc-option"][data-doc-id="{norm}"]')).to_have_attribute("aria-pressed", "true")
+    # while the new document is being processed the question cannot be sent (and is not lost)
+    seen_waiting = page_a.get_by_test_id("chat-waiting").count() > 0 and page_a.get_by_test_id("chat-send").is_disabled()
+    t0 = time.time()
+    expect(item).to_have_attribute("data-processing", "ready", timeout=420000)
+    for sid in ("step-extraction", "step-index"):
+        expect(item.get_by_test_id(sid)).to_have_attribute("data-status", "ok")
+    expect(page_a.get_by_test_id("chat-waiting")).to_have_count(0)
+    assert page_a.get_by_test_id("chat-input").input_value() == question
+    shot(page_a, "05b-chat-attach-processed")
+    # 3) the draft survives leaving the view (question and selection)
+    page_a.get_by_test_id("nav-documentos").click()
+    expect(page_a.get_by_test_id("view-documentos")).to_be_visible()
+    page_a.go_back()
+    expect(page_a.get_by_test_id("chat-input")).to_have_value(question, timeout=15000)
+    expect(page_a.locator(f'[data-testid="doc-option"][data-doc-id="{pagos}"]')).to_have_attribute("aria-pressed", "true")
+    # 4) RAG uses ONLY the selected documents: «procedimiento» (not selected) says thirty days, «pagos» says sixty
+    page_a.locator(f'[data-testid="doc-option"][data-doc-id="{norm}"]').click()  # leave only «pagos» selected
+    expect(page_a.get_by_test_id("chat-scope-toggle")).to_contain_text("Documentos seleccionados: 1")
+    page_a.get_by_test_id("chat-model").select_option(CHAT_MODEL)
+    page_a.get_by_test_id("chat-send").click()
+    answer = page_a.get_by_test_id("message-assistant").nth(1)
+    expect(answer).to_be_visible(timeout=600000)
+    expect(answer.get_by_test_id("citation-source").first).to_be_visible()
+    text = answer.inner_text().lower()
+    assert "sesenta" in text or "60" in text, text
+    assert "treinta" not in text, text
+    msgs = page_a.request.get(f"{BASE}/api/v2/assistant/conversations/{conv}").json()["messages"]
+    user_msg, reply = msgs[-2], msgs[-1]
+    assert user_msg["document_ids"] == [pagos] and reply["status"] == "ok" and reply["citations"]
+    # 5) citations: document, version and page of the SELECTED document; the link opens that version and page
+    for c in reply["citations"]:
+        assert c["document_id"] == pagos and c["version"] == 1 and c["page"] in (1, 2), c
+        assert c["href"] == f"/documentos/{pagos}?version=1&pagina={c['page']}"
+    assert proc_doc not in {c["document_id"] for c in reply["citations"]}
+    src = answer.get_by_test_id("citation-source").first
+    expect(src).to_contain_text("versión 1")
+    expect(src).to_contain_text(f"pág. {reply['citations'][0]['page']}")
+    rendered_answer_is_clean(answer, reply["content"])
+    shot(page_a, "05b-scoped-answer")
+    # 6) safe Markdown with a structured answer of the real model (summary of the selected document)
+    page_a.get_by_test_id("chat-task").select_option("summary")
+    page_a.get_by_test_id("chat-input").fill("Resume el documento en una lista de puntos clave.")
+    page_a.get_by_test_id("chat-send").click()
+    summary = page_a.get_by_test_id("message-assistant").nth(2)
+    expect(summary).to_be_visible(timeout=600000)
+    raw = page_a.request.get(f"{BASE}/api/v2/assistant/conversations/{conv}").json()["messages"][-1]["content"]
+    rendered_answer_is_clean(summary, raw)
+    shot(page_a, "05b-markdown-summary")
+    # 7) history persists: after a full reload WITHOUT local drafts, conversation, citations and selection come back
+    #    from the stored messages (the selection is that of the last question)
+    page_a.evaluate("window.sessionStorage.clear()")
+    page_a.reload()
+    expect(page_a.get_by_test_id("message-assistant")).to_have_count(3, timeout=15000)
+    expect(page_a.get_by_test_id("message-user")).to_have_count(3)
+    expect(page_a.get_by_test_id("message-assistant").nth(1).get_by_test_id("citation-source").first).to_be_visible()
+    expect(page_a.locator(f'[data-testid="doc-option"][data-doc-id="{pagos}"]')).to_have_attribute("aria-pressed", "true")
+    expect(page_a.locator(f'[data-testid="doc-option"][data-doc-id="{norm}"]')).to_have_attribute("aria-pressed", "false")
+    page_a.goto(BASE + "/#/historial")
+    page_a.get_by_test_id("history-item").filter(has=page_a.locator(f'a[href="#/chat/{conv}"]')).locator("a").first.click()
+    expect(page_a.get_by_test_id("view-chat")).to_have_attribute("data-conversation", conv)
+    expect(page_a.get_by_test_id("message-assistant")).to_have_count(3, timeout=15000)
+    step("chat_attach_scope_markdown_history", processing_s=round(time.time() - t0, 1), waiting_gate_seen=seen_waiting,
+         scoped_answer=reply["content"][:200], citations=[(c["version"], c["page"]) for c in reply["citations"]])
 
 
 @pytestmark_portal
@@ -474,11 +586,11 @@ def test_12_no_errors_and_cleanup(page_a, state):
     assert page_a.foreign == [], page_a.foreign
     serious = [e for e in page_a.errors if "RenderingCancelled" not in e and "AbortError" not in e]
     assert serious == [], serious
-    for doc in list(state.get("docs", {}).values()) + state.get("extra", []):
+    for doc in list(state.get("docs", {}).values()) + state.get("extra", []) + state.get("chat_docs", []):
         assert page_a.request.delete(f"{BASE}/api/v2/files/documents/{doc}", headers={"X-CDIP-Request": "1"}).ok
     for c in page_a.request.get(BASE + "/api/v2/assistant/conversations").json()["items"]:
         page_a.request.delete(f"{BASE}/api/v2/assistant/conversations/{c['id']}", headers={"X-CDIP-Request": "1"})
-    step("cleanup", deleted=len(state.get("docs", {})) + len(state.get("extra", [])))
+    step("cleanup", deleted=len(state.get("docs", {})) + len(state.get("extra", [])) + len(state.get("chat_docs", [])))
 
 
 # ================================================================== phase: outage (cdip-core stopped)

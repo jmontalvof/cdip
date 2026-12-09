@@ -78,7 +78,7 @@ export function App() {
       break;
     default:
       content = <ChatView key={`${route.id ?? "new"}-${docsParam.join(",")}`} conversationId={route.id} initialDocs={docsParam}
-                          onConversationsChanged={loadConversations} navigate={navigate} defaultModel={defaultModel} />;
+                          onConversationsChanged={loadConversations} defaultModel={defaultModel} />;
   }
   return (
     <div className={`app ${navOpen ? "" : "nav-collapsed"}`} data-testid="app" data-route={route.view}>

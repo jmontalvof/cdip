@@ -18,7 +18,7 @@ wait_all() {
   done
   echo "not healthy: $bad"; return 1
 }
-printf 'FROM cdip-m02:0.2.0\nUSER root\nRUN pip install pytest==8.4.2 reportlab==4.4.4\nUSER 10001:10001\nWORKDIR /work\n' \
+printf 'FROM cdip-m02:0.2.1\nUSER root\nRUN pip install pytest==8.4.2 reportlab==4.4.4\nUSER 10001:10001\nWORKDIR /work\n' \
   | docker build -q -t cdip-system-tests:0.1.0 - >/dev/null
 run() {
   echo "== phase $1"

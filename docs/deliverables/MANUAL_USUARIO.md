@@ -37,8 +37,8 @@ En pantallas pequeñas el menú se abre con el botón ☰. Puedes elegir el tema
 
 1. Entra en «Cargar PDF».
 2. Arrastra los archivos a la zona indicada o haz clic para elegirlos (puedes seleccionar varios).
-3. Cada archivo muestra su barra de progreso de subida. Después pasa por «Procesando» (lectura del texto, OCR de
-   páginas escaneadas y tablas) e «Indexando» (preparación para las búsquedas) hasta llegar a «Listo».
+3. Cada archivo muestra su progreso real en tres etapas: «Subida», «Extracción de texto» (página x de y; incluye el OCR
+   de páginas escaneadas y las tablas) e «Indexación para la búsqueda» (fragmento x de y), hasta llegar a «Listo».
 4. Solo se aceptan archivos PDF válidos. Los archivos dañados o que no son PDF se rechazan con un mensaje explicativo.
 
 Si el mismo PDF ya estaba guardado, no se duplica: se reutiliza el contenido existente.
@@ -46,10 +46,16 @@ Si el mismo PDF ya estaba guardado, no se duplica: se reutiliza el contenido exi
 ## 4. Preguntar al asistente
 
 1. En «Nueva conversación», escribe tu pregunta y pulsa «Enviar» (o la tecla Intro).
-2. Por defecto se consultan todos tus documentos. Con «Elegir documentos» puedes limitar la consulta a algunos.
+2. Por defecto se consultan todos tus documentos. Con «Elegir documentos» puedes limitar la consulta a algunos: el
+   asistente usa **solo** los documentos elegidos.
+   - «Adjuntar PDF» sube archivos sin salir de la conversación: se guardan en «Mis documentos», se añaden a la
+     selección y muestran su progreso. «Enviar» espera a que estén listos; tu pregunta no se pierde.
+   - Si sales a otra pantalla y vuelves, la pregunta que estabas escribiendo y los documentos elegidos siguen ahí.
+   - Al reabrir una conversación desde «Historial» se recuperan sus mensajes, sus citas y los documentos de la última
+     pregunta.
 3. Elige la tarea: preguntar, resumir, extraer datos, comparar o informe.
 4. Elige el modo: «Preciso» (por defecto, más completo) o «Rápido».
-5. La respuesta aparece mientras se genera. Cada afirmación lleva una cita `[1]`, `[2]`… Debajo se listan las fuentes con
+5. La respuesta aparece mientras se genera, con formato (listas, negritas, tablas). Cada afirmación lleva una cita `[1]`, `[2]`… Debajo se listan las fuentes con
    documento, versión y página. **Al hacer clic en una cita se abre el visor en esa página con el fragmento resaltado.**
 6. Si tus documentos no contienen la información, el asistente lo dice claramente en lugar de inventar.
 7. Puedes detener una respuesta con «Detener».

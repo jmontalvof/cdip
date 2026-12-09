@@ -1,8 +1,9 @@
-// Shared pieces: document picker, answer rendering with clickable citations, and a documents hook.
-import { useCallback, useEffect, useState } from "react";
+// Shared pieces: document picker, answer rendering (safe Markdown) with clickable citations, and a documents hook.
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
-import { citationHash, splitCitations } from "../logic";
+import { citationHash } from "../logic";
+import { parseMarkdown, type Block, type Inline } from "../markdown";
 import type { Citation, Doc, Source } from "../types";
 
 export function useDocuments(): { docs: Doc[]; loading: boolean; error: string | null; reload: () => Promise<void> } {
@@ -51,21 +52,50 @@ export function DocPicker({ docs, selected, onChange, multiple = true, testId = 
   );
 }
 
-export function AnswerText({ text, citations }: { text: string; citations: Citation[] }) {
+function Inlines({ nodes, byN }: { nodes: Inline[]; byN: Map<number, Citation> }): React.ReactNode {
+  return nodes.map((n, i) => {
+    switch (n.t) {
+      case "text": return <Fragment key={i}>{n.v}</Fragment>;
+      case "strong": return <strong key={i}><Inlines nodes={n.c} byN={byN} /></strong>;
+      case "em": return <em key={i}><Inlines nodes={n.c} byN={byN} /></em>;
+      case "code": return <code key={i}>{n.v}</code>;
+      case "cite": {
+        const c = byN.get(n.n)!;
+        return <a key={i} className="cite" href={citationHash(c)} data-testid="citation-link"
+                  title={`${c.title} · ${t("viewer.versionN", { v: c.version })} · ${t("viewer.pageN", { p: c.page })}`}>[{n.n}]</a>;
+      }
+    }
+  });
+}
+
+function Blocks({ blocks, byN }: { blocks: Block[]; byN: Map<number, Citation> }): React.ReactNode {
+  return blocks.map((b, i) => {
+    switch (b.t) {
+      case "p": return <p key={i}><Inlines nodes={b.c} byN={byN} /></p>;
+      case "h": {
+        const H = (["h3", "h4", "h5", "h6"] as const)[Math.min(b.level, 4) - 1];
+        return <H key={i} className="md-h"><Inlines nodes={b.c} byN={byN} /></H>;
+      }
+      case "list": {
+        const items = b.items.map((it, j) => <li key={j}><Blocks blocks={it} byN={byN} /></li>);
+        return b.ordered ? <ol key={i} start={b.start}>{items}</ol> : <ul key={i}>{items}</ul>;
+      }
+      case "code": return <pre key={i} className="md-code"><code>{b.v}</code></pre>;
+      case "quote": return <blockquote key={i}><Blocks blocks={b.c} byN={byN} /></blockquote>;
+      case "hr": return <hr key={i} />;
+      case "table": return (
+        <div key={i} className="table-wrap"><table className="table md-table">
+          <thead><tr>{b.head.map((c, j) => <th key={j}><Inlines nodes={c} byN={byN} /></th>)}</tr></thead>
+          <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}><Inlines nodes={c} byN={byN} /></td>)}</tr>)}</tbody>
+        </table></div>);
+    }
+  });
+}
+
+/** Assistant answer as safe Markdown (see markdown.ts); [n] become links to the cited page when n is a real citation. */
+export function AnswerText({ text, citations, testId }: { text: string; citations: Citation[]; testId?: string }) {
   const byN = new Map(citations.map((c) => [c.n, c]));
-  const paragraphs = text.split(/\n{2,}/);
-  return (
-    <div className="answer-text">
-      {paragraphs.map((p, i) => (
-        <p key={i}>
-          {splitCitations(p, new Set(byN.keys())).map((s, j) => s.kind === "text"
-            ? <span key={j}>{s.text}</span>
-            : <a key={j} className="cite" href={citationHash(byN.get(s.n)!)} data-testid="citation-link"
-                 title={`${byN.get(s.n)!.title} · ${t("viewer.pageN", { p: byN.get(s.n)!.page })}`}>[{s.n}]</a>)}
-        </p>
-      ))}
-    </div>
-  );
+  return <div className="answer-text" data-testid={testId}><Blocks blocks={parseMarkdown(text, new Set(byN.keys()))} byN={byN} /></div>;
 }
 
 export function CitationList({ citations }: { citations: Citation[] }) {

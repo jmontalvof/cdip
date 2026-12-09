@@ -3,7 +3,7 @@ manifest_version: 1
 id: M02
 slug: cognitive-assistant
 name: Cognitive Assistant
-version: 0.2.0
+version: 0.2.1
 description: >-
   End-user portal of CDIP (Spanish, es-ES) and its backend-for-frontend: authenticated sessions (M14), document
   upload, viewer, versions, comparison, reports, the conversational assistant with verifiable citations (M07), and

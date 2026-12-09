@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MENU, authorLabel, b64urlJson, citationHash, conversationTitle, formatBytes, mergeLineRects, moveItem, normalizeTheme,
-  parseBbox, parseRanges, parseRoute, pathToHash, processingLabel, processingPercent, reportMarkdown, routeHash, splitCitations,
+  parseBbox, parseRanges, parseRoute, pathToHash, processingLabel, processingPercent, reportMarkdown, routeHash,
 } from "./logic";
 import type { Processing } from "./types";
 
@@ -81,10 +81,6 @@ describe("editor helpers", () => {
 });
 
 describe("answers", () => {
-  it("only links citations that exist", () => {
-    expect(splitCitations("Diez años [1] y [7].", new Set([1]))).toEqual([
-      { kind: "text", text: "Diez años " }, { kind: "cite", n: 1 }, { kind: "text", text: " y [7]." }]);
-  });
   it("builds titles and markdown reports", () => {
     expect(conversationTitle("  hola   mundo ")).toBe("hola mundo");
     expect(conversationTitle("x".repeat(100)).length).toBe(78);

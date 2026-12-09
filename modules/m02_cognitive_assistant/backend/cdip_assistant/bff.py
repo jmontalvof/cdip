@@ -284,7 +284,9 @@ class Gateway:
 
     # ------------------------------------------------------------------ processing status (aggregated)
     async def processing(self, request: Request, doc_id: str) -> dict[str, Any]:
-        """Where a document is in the pipeline: stored → text extraction → search index → ready (active version)."""
+        """Where a document is in the pipeline: stored → text extraction → search index → ready (active version).
+
+        Real progress of each stage: pages extracted (M04 job) and fragments indexed (M05 job) for the CURRENT version."""
         r = await self.call(request, "files", "GET", f"documents/{doc_id}")
         if r.status_code != 200:
             raise UpstreamStatus(r)
@@ -296,7 +298,8 @@ class Gateway:
             jobs = [x for x in j.json().get("items", []) if x.get("version") == current] if j.status_code == 200 else []
             ex = jobs[0] if jobs else None
             out["stages"]["extraction"] = {"status": ex["status"] if ex else "pending", "progress": ex["progress"] if ex else 0,
-                                           "stage": ex.get("stage") if ex else None}
+                                           "stage": ex.get("stage") if ex else None,
+                                           "done": ex.get("pages_done") if ex else None, "total": ex.get("pages_total") if ex else None}
         except UpstreamDown:
             out["stages"]["extraction"] = {"status": "unavailable", "progress": 0}
         try:
@@ -308,6 +311,7 @@ class Gateway:
             ready = vd.get("active_version") == current and current is not None
             out["stages"]["index"] = {"status": "done" if ready else (job["status"] if job else "pending"),
                                       "progress": 100 if ready else (job["progress"] if job else 0),
+                                      "done": job.get("chunks_done") if job else None, "total": job.get("chunks_total") if job else None,
                                       "active_version": vd.get("active_version")}
         except UpstreamDown:
             out["stages"]["index"] = {"status": "unavailable", "progress": 0}

@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | ID / slug | `M02` / `cognitive-assistant` |
-| Versión | 0.2.0 |
+| Versión | 0.2.1 (CR-0008) |
 | Estado | Implementado (CR-0007, fase G): portal funcional, backend-for-frontend y editor PDF |
 | Criticidad | high |
 | Paquete backend | `cdip_assistant` (`modules/m02_cognitive_assistant/backend/cdip_assistant`) |
@@ -13,16 +13,16 @@
 | Datos propios | Ninguno persistente. Los documentos están en M03 y las conversaciones en M07. Las copias de trabajo del editor viven en tmpfs con caducidad |
 | Contrato publicado | `assistant.portal-status@1.0.0` |
 | Contratos consumidos | `core.*` de M00, `documents.document@^1.1`, `iam.introspection@^1.0`, `rag.conversation`, `rag.message`, `rag.stream-event` y `rag.diff` `@^1.0` |
-| Decisiones | DP-014 opción A, ADR-017, ADR-018, CR-0004, CR-0007 (fase G). Bibliotecas PDF: [PDF_EDITOR_EVALUATION.md](../architecture/PDF_EDITOR_EVALUATION.md) |
+| Decisiones | DP-014 opción A, ADR-017, ADR-018, CR-0004, CR-0007 (fase G), CR-0008 (adjuntar en el chat, progreso por etapas, Markdown seguro). Bibliotecas PDF: [PDF_EDITOR_EVALUATION.md](../architecture/PDF_EDITOR_EVALUATION.md) |
 
 ## Funciones (menú lateral)
 
 | Menú | Qué hace |
 |---|---|
-| Nueva conversación | Asistente tipo chat con respuesta en streaming. Tareas: preguntar, resumir, extraer datos, comparar e informe. Modo «Preciso» o «Rápido». Ámbito: todos los documentos o los elegidos. Cada cita `[n]` abre el visor en la página y la zona citadas |
+| Nueva conversación | Asistente tipo chat con respuesta en streaming. Tareas: preguntar, resumir, extraer datos, comparar e informe. Modo «Preciso» o «Rápido». Ámbito: todos los documentos o los elegidos (el RAG consulta solo los elegidos). «Adjuntar PDF» sube el archivo sin salir de la conversación y lo añade a la selección; el envío espera a que esté listo y la pregunta se conserva. Borrador (pregunta, selección, tarea) por conversación en la pestaña; al reabrir una conversación se recupera la selección de su última pregunta. Respuestas en Markdown seguro (sin HTML). Cada cita `[n]` abre el visor en el documento, la versión y la página citados |
 | Historial | Conversaciones del usuario: buscar, abrir, renombrar y eliminar |
 | Mis documentos | Lista con versión, páginas, tamaño, fecha y estado de procesamiento en vivo (procesando, indexando, listo). Ver, editar, versiones, preguntar, descargar y eliminar |
-| Cargar PDF | Arrastrar y soltar varios PDF a la vez, con progreso de subida (máximo 2 simultáneas) y después de procesamiento, hasta «Listo» |
+| Cargar PDF | Arrastrar y soltar varios PDF a la vez (máximo 2 simultáneas), con progreso real por etapas: subida (bytes), extracción de texto (página x de y) e indexación (fragmento x de y), hasta «Listo» |
 | Visor PDF | PDF.js: navegación, zoom, texto seleccionable, elección de versión, descarga y resaltado de la zona citada |
 | Editor PDF | Edición real sobre una copia: girar, eliminar, reordenar e insertar páginas; combinar con otro documento; dividir en documentos nuevos; añadir texto e imágenes; resaltar; comentarios y cuadros de texto; sustituir texto cuando es viable; propuesta de la IA con vista previa. Validación de fidelidad, vista previa con el original al lado, confirmación y guardado como nueva versión |
 | Versiones | Historial con número, fecha, autor, versión de origen, descripción del cambio, resultado de validación, SHA-256 y tamaño. Ver, descargar, comparar con la anterior, recuperar una versión (se crea una nueva) y subir una versión editada fuera de la plataforma |

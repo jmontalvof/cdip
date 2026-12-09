@@ -89,20 +89,22 @@ export function DocumentsView({ navigate }: { navigate: (h: string) => void }) {
   );
 }
 
-interface UploadItem { key: string; file: File; progress: number; state: "queued" | "uploading" | "done" | "error"; error?: string; doc?: Doc; reused?: boolean }
+export interface UploadItem { key: string; file: File; progress: number; state: "queued" | "uploading" | "done" | "error"; error?: string; doc?: Doc }
 
-export function UploadView({ navigate }: { navigate: (h: string) => void }) {
+/** Upload queue shared by «Cargar PDF» and the chat: browser-side checks, real upload progress, at most 2 at a time
+ *  (bounded load on the shared host). `onStored` runs once per document stored in the repository. */
+export function useUploadQueue(onStored?: (doc: Doc) => void) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [maxBytes, setMaxBytes] = useState<number | null>(null);
-  const [drag, setDrag] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const stored = useRef(onStored);
+  stored.current = onStored;
   useEffect(() => { api.filesConfig().then((c) => setMaxBytes(c.max_document_bytes)).catch(() => setMaxBytes(null)); }, []);
   const update = (key: string, patch: Partial<UploadItem>) => setItems((list) => list.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   const start = useCallback((item: UploadItem) => {
     update(item.key, { state: "uploading" });
     const { promise } = uploadPdf(item.file, { title: item.file.name.replace(/\.pdf$/i, "") }, (f) => update(item.key, { progress: f * 100 }));
-    promise.then((doc) => update(item.key, { state: "done", doc, progress: 100 }))
+    promise.then((doc) => { update(item.key, { state: "done", doc, progress: 100 }); stored.current?.(doc); })
       .catch((e) => update(item.key, { state: "error", error: e instanceof ApiError ? e.message : t("error.generic") }));
   }, []);
 
@@ -118,11 +120,45 @@ export function UploadView({ navigate }: { navigate: (h: string) => void }) {
     }
     setItems((l) => [...l, ...next]);
   };
-  // At most 2 uploads at a time (bounded load on the shared host); the rest wait in the queue.
   useEffect(() => {
     const active = items.filter((x) => x.state === "uploading").length;
     items.filter((x) => x.state === "queued").slice(0, Math.max(0, 2 - active)).forEach(start);
   }, [items, start]);
+  return { items, add, maxBytes };
+}
+
+/** Real progress of one document: upload (bytes sent) → text extraction (pages) → search index (fragments). */
+export function ProcessingSteps({ item, p }: { item: UploadItem; p: Processing | null | undefined }) {
+  const ex = p?.stages.extraction, ix = p?.stages.index;
+  const steps: { id: string; label: string; status: string; value: number; detail?: string }[] = [
+    { id: "upload", label: t("upload.stepUpload"), status: item.state === "done" ? "done" : item.state === "error" ? "error" : "running",
+      value: item.progress },
+    { id: "extraction", label: t("upload.stepExtraction"), status: ex?.status ?? "pending", value: ex?.progress ?? 0,
+      detail: ex?.total ? t("upload.pages", { done: ex.done ?? 0, total: ex.total }) : undefined },
+    { id: "index", label: t("upload.stepIndex"), status: ix?.status ?? "pending", value: ix?.status === "done" ? 100 : (ix?.progress ?? 0),
+      detail: ix?.total ? t("upload.fragments", { done: ix.status === "done" ? ix.total : (ix.done ?? 0), total: ix.total }) : undefined },
+  ];
+  return (
+    <ol className="steps" data-testid="processing-steps">
+      {steps.map((s) => {
+        const tone = s.status === "done" ? "ok" : s.status === "error" ? "error" : s.status === "pending" || s.status === "queued" ? "wait" : "busy";
+        return (
+          <li key={s.id} className={`step step-${tone}`} data-testid={`step-${s.id}`} data-status={tone} data-value={Math.round(s.value)}>
+            <span className="step-label">{tone === "ok" ? "✓" : tone === "error" ? "✗" : tone === "busy" ? <span className="spinner" /> : "○"} {s.label}</span>
+            <Progress value={s.value} />
+            <span className="muted small">{tone === "ok" ? t("upload.stepDone") : tone === "wait" ? t("upload.stepWaiting") : tone === "error"
+              ? t("processing.error") : `${Math.round(s.value)} %`}{s.detail ? ` · ${s.detail}` : ""}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function UploadView({ navigate }: { navigate: (h: string) => void }) {
+  const { items, add, maxBytes } = useUploadQueue();
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const proc = useProcessing(items.filter((i) => i.doc).map((i) => i.doc!.id));
 
   return (
@@ -144,12 +180,10 @@ export function UploadView({ navigate }: { navigate: (h: string) => void }) {
           <li key={it.key} className="list-row upload-row" data-testid="upload-item" data-state={it.state}>
             <div className="grow">
               <strong>{it.file.name}</strong> <span className="muted small">{formatBytes(it.file.size)}</span>
-              {it.state === "uploading" && <Progress value={it.progress} testId="upload-progress" />}
-              {it.state === "error" && <div className="text-error small" data-testid="upload-error">{it.error}</div>}
-              {it.state === "done" && it.doc && (
+              {it.state === "error" ? <div className="text-error small" data-testid="upload-error">{it.error}</div> : (
                 <div className="small">
-                  {t("upload.stored")} <StatusBadge p={proc[it.doc.id]} />
-                  {proc[it.doc.id] && proc[it.doc.id]!.status !== "ready" && <Progress value={processingPercent(proc[it.doc.id])} testId="processing-progress" />}
+                  {it.doc && <>{t("upload.stored")} <StatusBadge p={proc[it.doc.id]} /></>}
+                  <ProcessingSteps item={it} p={it.doc ? proc[it.doc.id] : null} />
                 </div>
               )}
             </div>

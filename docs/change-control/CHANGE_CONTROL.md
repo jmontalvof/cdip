@@ -19,6 +19,8 @@
 | [CR-0004](CR-0004-M02-ACTIVATION.md) | Activación de M02: catálogo `planned` → `implemented` y 3 aserciones de fase | Aprobado · aplicado · **cerrado** (2026-12-04) | `module_catalog.yaml`, `test_discovery.py`, `test_registry.py`, `test_security_and_regression.py` |
 | [CR-0005](CR-0005-CORE-REACHABILITY-HYSTERESIS.md) | Histéresis (2 fallos seguidos) antes de declarar M00 no accesible en M01 y M02 | **Propuesta · no aprobada · en observación** | Ninguno de M00 |
 | [CR-0006](CR-0006-M03-ACTIVATION.md) | Activación de M03: catálogo `planned` → `implemented` y aserciones de fase | Aprobado · aplicado · **cerrado** (2026-12-04) | `module_catalog.yaml`, `test_discovery.py`, `test_registry.py`, `test_security_and_regression.py` |
+| [CR-0007](CR-0007-CONSOLIDATION-8-MODULES.md) | Directiva final: consolidación en 8 módulos, fases B–J y motor de IA multiproveedor | Aprobado · aplicado | Catálogo y aserciones de fase (baseline re-firmado) |
+| [CR-0008](CR-0008-M02-CHAT-ATTACH-PROGRESS-MARKDOWN.md) | M02 0.2.1: adjuntar PDF sin salir del chat, progreso real por etapas, recuperación de la selección y Markdown seguro | Aprobado · aplicado | Ninguno de M00 (solo M02) |
 
 ## Política
 

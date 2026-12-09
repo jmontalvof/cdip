@@ -32,7 +32,7 @@ export interface Doc {
   created_at: string; updated_at: string; current: Version | null;
 }
 export interface DocPage { items: Doc[]; next_cursor: string | null }
-export interface Stage { status: string; progress: number; stage?: string | null; active_version?: number | null }
+export interface Stage { status: string; progress: number; stage?: string | null; done?: number | null; total?: number | null; active_version?: number | null }
 export interface Processing {
   document_id: string; version: number; status: "ready" | "processing" | "indexing" | "error";
   stages: { extraction?: Stage; index?: Stage }; searchable_version: number | null;

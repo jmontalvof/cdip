@@ -5,6 +5,7 @@ import { t, type UiKey } from "../i18n";
 import { conversationTitle, modelLabel, routeHash } from "../logic";
 import type { Conversation, Message, Models, Source, Task } from "../types";
 import { AnswerText, CitationList, DocPicker, SourcesPreview, useDocuments } from "./Common";
+import { ProcessingSteps, useProcessing, useUploadQueue } from "./Documents";
 import { Notice } from "./Shell";
 
 export const TASKS: { id: Task; label: UiKey }[] = [
@@ -12,25 +13,39 @@ export const TASKS: { id: Task; label: UiKey }[] = [
   { id: "compare", label: "task.compare" }, { id: "report", label: "task.report" },
 ];
 
+// Unsent work of a conversation (question, selected documents, task) survives leaving the view or reloading the tab.
+interface Draft { input: string; scope: string[]; task: Task }
+const draftKey = (id: string | null) => `cdip.portal.draft.${id ?? "new"}`;
+const drafts = {
+  get: (id: string | null): Partial<Draft> => { try { return JSON.parse(window.sessionStorage.getItem(draftKey(id)) ?? "{}"); } catch { return {}; } },
+  set: (id: string | null, d: Draft) => { try { window.sessionStorage.setItem(draftKey(id), JSON.stringify(d)); } catch { /* private mode */ } },
+  clear: (id: string | null) => { try { window.sessionStorage.removeItem(draftKey(id)); } catch { /* private mode */ } },
+};
+
 export function useModels(): Models | null {
   const [models, setModels] = useState<Models | null>(null);
   useEffect(() => { api.models().then(setModels).catch(() => setModels(null)); }, []);
   return models;
 }
 
-export function ChatView({ conversationId, initialDocs, onConversationsChanged, navigate, defaultModel }: {
-  conversationId: string | null; initialDocs: string[]; onConversationsChanged: () => void; navigate: (h: string) => void;
+export function ChatView({ conversationId, initialDocs, onConversationsChanged, defaultModel }: {
+  conversationId: string | null; initialDocs: string[]; onConversationsChanged: () => void;
   defaultModel: string | null;
 }) {
-  const { docs } = useDocuments();
+  const { docs, loading: docsLoading, reload: reloadDocs } = useDocuments();
   const models = useModels();
+  const [draft] = useState(() => drafts.get(conversationId));
   const [conv, setConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
-  const [task, setTask] = useState<Task>("answer");
+  const [input, setInput] = useState(draft.input ?? "");
+  const [task, setTask] = useState<Task>(draft.task ?? "answer");
   const [model, setModel] = useState<string>("");
-  const [scope, setScope] = useState<string[]>(initialDocs);
-  const [showScope, setShowScope] = useState(initialDocs.length > 0);
+  const [scope, setScope] = useState<string[]>(initialDocs.length ? initialDocs : (draft.scope ?? []));
+  const [showScope, setShowScope] = useState(scope.length > 0);
+  const fileRef = useRef<HTMLInputElement>(null);
+  // PDFs attached from the chat: uploaded here (the conversation stays open) and added to the selection when stored.
+  const uploads = useUploadQueue((doc) => { setScope((s) => (s.includes(doc.id) ? s : [...s, doc.id])); setShowScope(true); void reloadDocs(); });
+  const proc = useProcessing(scope);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<string | null>(null);
   const [partial, setPartial] = useState("");
@@ -44,20 +59,34 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
     setError(null);
     if (!conversationId) { setConv(null); setMessages([]); return; }
     if (conv?.id === conversationId) return;
-    api.conversation(conversationId).then((c) => { setConv(c); setMessages(c.messages ?? []); })
-      .catch((e) => setError((e as Error).message));
+    api.conversation(conversationId).then((c) => {
+      setConv(c); setMessages(c.messages ?? []);
+      // Reopened conversation: keep asking over the documents of its last question (unless a draft says otherwise).
+      if (!initialDocs.length && draft.scope === undefined) {
+        const last = [...(c.messages ?? [])].reverse().find((m) => m.role === "user");
+        if (last?.document_ids?.length) { setScope(last.document_ids); setShowScope(true); }
+      }
+    }).catch((e) => setError((e as Error).message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: "end" }); }, [messages, partial]);
+  useEffect(() => { drafts.set(conv?.id ?? conversationId, { input, scope, task }); }, [conv?.id, conversationId, input, scope, task]);
+  // Documents deleted meanwhile are dropped from the selection (the picker only lists existing documents).
+  useEffect(() => { if (!docsLoading) setScope((s) => s.filter((id) => docs.some((d) => d.id === id))); }, [docs, docsLoading]);
+
+  const pending = scope.filter((id) => proc[id] && proc[id]!.status !== "ready" && proc[id]!.status !== "error");
+  const failed = scope.filter((id) => proc[id]?.status === "error");
+  const blocked = pending.length > 0 || failed.length > 0 || uploads.items.some((i) => i.state === "queued" || i.state === "uploading");
 
   const send = async () => {
     const q = input.trim();
-    if (!q || busy) return;
+    if (!q || busy || blocked) return;
     setBusy(true); setError(null); setPartial(""); setSources([]); setStage(t("chat.sending"));
     try {
       let c = conv;
       if (!c) {
         c = await api.createConversation(conversationTitle(q));
+        drafts.clear(null);
         setConv(c);
         onConversationsChanged();
         window.history.replaceState(null, "", routeHash("chat", c.id));
@@ -93,7 +122,8 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
           <div className="chat-empty" data-testid="chat-empty">
             <h1>{t("chat.hello")}</h1>
             <p className="muted">{t("chat.intro")}</p>
-            {docs.length === 0 && <p><a href={routeHash("cargar")} onClick={(e) => { e.preventDefault(); navigate(routeHash("cargar")); }}>{t("chat.uploadFirst")}</a></p>}
+            {docs.length === 0 && !uploads.items.length && <p><a href={routeHash("cargar")} data-testid="chat-upload-first"
+              onClick={(e) => { e.preventDefault(); fileRef.current?.click(); }}>{t("chat.uploadFirst")}</a></p>}
           </div>
         )}
         {messages.map((m) => (
@@ -113,7 +143,7 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
             <div className="bubble assistant">
               {stage && <div className="stage muted" data-testid="chat-stage"><span className="spinner" /> {stage}</div>}
               <SourcesPreview sources={sources} />
-              {partial && <div className="answer-text"><p>{partial}</p></div>}
+              {partial && <AnswerText text={partial} citations={[]} testId="answer-partial" />}
             </div>
           </div>
         )}
@@ -121,6 +151,19 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
         <div ref={endRef} />
       </div>
       <div className="composer" data-testid="composer">
+        {uploads.items.length > 0 && (
+          <ul className="list uploads chat-uploads" data-testid="chat-uploads">
+            {uploads.items.map((it) => (
+              <li key={it.key} className="upload-row" data-testid="chat-upload-item" data-state={it.state}
+                  data-processing={it.doc ? proc[it.doc.id]?.status ?? "unknown" : "uploading"}>
+                <strong>{it.file.name}</strong>
+                {it.state === "error" ? <div className="text-error small" data-testid="upload-error">{it.error}</div>
+                  : <ProcessingSteps item={it} p={it.doc ? proc[it.doc.id] : null} />}
+              </li>))}
+          </ul>
+        )}
+        {pending.length > 0 && <Notice kind="warn" testId="chat-waiting">{t("chat.waitingDocs", { n: pending.length })}</Notice>}
+        {failed.length > 0 && <Notice kind="error" testId="chat-doc-failed">{t("chat.docFailed")}</Notice>}
         {showScope && (
           <div className="scope">
             <div className="small muted">{scope.length ? t("chat.scopeSome", { n: scope.length }) : t("chat.scopeAll")}</div>
@@ -132,7 +175,7 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />
           {busy ? <button type="button" className="btn" data-testid="chat-stop" onClick={() => abortRef.current?.abort()}>{t("chat.stop")}</button>
-            : <button type="button" className="btn primary" data-testid="chat-send" disabled={!input.trim()} onClick={() => void send()}>{t("chat.send")}</button>}
+            : <button type="button" className="btn primary" data-testid="chat-send" disabled={!input.trim() || blocked} onClick={() => void send()}>{t("chat.send")}</button>}
         </div>
         <div className="composer-options">
           <label>{t("chat.task")}
@@ -148,7 +191,10 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
           <button type="button" className="btn ghost small" data-testid="chat-scope-toggle" onClick={() => setShowScope((s) => !s)}>
             📎 {scope.length ? t("chat.scopeSome", { n: scope.length }) : t("chat.chooseDocs")}
           </button>
-          <button type="button" className="btn ghost small" onClick={() => navigate(routeHash("cargar"))}>{t("chat.attach")}</button>
+          <button type="button" className="btn ghost small" data-testid="chat-attach" title={t("chat.attachHint")}
+                  onClick={() => fileRef.current?.click()}>{t("chat.attach")}</button>
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="chat-attach-input"
+                 onChange={(e) => { if (e.target.files) uploads.add(e.target.files); e.target.value = ""; }} />
         </div>
         <div className="muted small">{t("chat.disclaimer")}</div>
       </div>
