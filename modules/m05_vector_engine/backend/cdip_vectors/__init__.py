@@ -2,4 +2,4 @@
 chunks produced by M04, always restricted to the caller's documents and to the active version of each document."""
 
 MODULE_ID = "M05"
-__version__ = "0.1.0"
+__version__ = "0.2.0"

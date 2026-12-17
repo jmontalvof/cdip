@@ -324,3 +324,20 @@ def test_editor_session_limit_per_user(env):
         assert c.post("/api/v2/editor/sessions", json={"document_id": DOC}, headers=CSRF).status_code == 201
     r = c.post("/api/v2/editor/sessions", json={"document_id": DOC}, headers=CSRF)
     assert r.status_code == 429 and "demasiadas" in r.json()["error"]["message"]
+
+
+def test_resumable_upload_routes_stream_blocks_with_offset_and_csrf(env):
+    """CR-0009: PUT blocks go through with Upload-Offset and the user's token; without the CSRF header they are refused."""
+    c, up = env
+    login(c)
+    sid = "3f2b1c4d-1111-4222-8333-944455556666"
+    n = len(up.calls)
+    headers = {"X-CDIP-Request": "1", "Upload-Offset": "0", "Content-Type": "application/octet-stream"}
+    r = c.put(f"/api/v2/files/uploads/{sid}", content=b"x" * 1024, headers=headers)
+    assert r.status_code != 403 and len(up.calls) == n + 1
+    sent = up.calls[-1]
+    assert sent.method == "PUT" and sent.url.path == f"/api/v1/uploads/{sid}" and sent.headers["upload-offset"] == "0"
+    assert sent.headers["authorization"].startswith("Bearer ")
+    r = c.put(f"/api/v2/files/uploads/{sid}", content=b"x", headers={"Upload-Offset": "0"})
+    assert r.status_code == 403 and len(up.calls) == n + 1
+    assert c.put(f"/api/v2/files/documents/{sid}", content=b"x", headers=headers).status_code == 404  # not in the allow-list

@@ -60,3 +60,10 @@
   de extracción real y Tesseract real dentro de la imagen; incluye las unitarias (en el host la prueba de OCR se omite
   porque Tesseract solo existe en la imagen).
 - E2E operativa (`scripts/m04_e2e.sh`): subida real a M03 con un usuario de M14 → procesamiento por `cdip-m04`.
+
+## CR-0009 — Multiformato y archivos masivos
+
+**0.2.0.** Extractores independientes en `extractors/`; datos tabulares en Parquet (`tabular.py`); consulta determinista
+(`query.py`: `POST .../versions/{v}/query`), filas de un dataset, cancelación (`POST /api/v1/jobs/{d}/{v}/cancel`).
+`page` es la unidad (página, hoja, diapositiva, sección o bloque). Volumen propio `cdip-m04-data`.
+Evaluación: [TABULAR_ENGINE_EVALUATION.md](../architecture/TABULAR_ENGINE_EVALUATION.md).

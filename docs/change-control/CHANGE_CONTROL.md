@@ -21,6 +21,7 @@
 | [CR-0006](CR-0006-M03-ACTIVATION.md) | Activación de M03: catálogo `planned` → `implemented` y aserciones de fase | Aprobado · aplicado · **cerrado** (2026-12-04) | `module_catalog.yaml`, `test_discovery.py`, `test_registry.py`, `test_security_and_regression.py` |
 | [CR-0007](CR-0007-CONSOLIDATION-8-MODULES.md) | Directiva final: consolidación en 8 módulos, fases B–J y motor de IA multiproveedor | Aprobado · aplicado | Catálogo y aserciones de fase (baseline re-firmado) |
 | [CR-0008](CR-0008-M02-CHAT-ATTACH-PROGRESS-MARKDOWN.md) | M02 0.2.1: adjuntar PDF sin salir del chat, progreso real por etapas, recuperación de la selección y Markdown seguro | Aprobado · aplicado | Ninguno de M00 (solo M02) |
+| [CR-0009](CR-0009-MULTIFORMAT-MASSIVE-FILES.md) | Multiformato (10 formatos), sin límite fijo de tamaño, cargas reanudables, datos tabulares con cálculo determinista y citas a celdas | Aprobado · aplicado | Ninguno de M00 (M01–M05 y M07) |
 
 ## Política
 

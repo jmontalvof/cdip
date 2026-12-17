@@ -48,20 +48,27 @@ ROUTES: dict[str, list[tuple[str, re.Pattern[str]]]] = {
         ("GET", rf"documents/{UUID}"), ("PATCH", rf"documents/{UUID}"), ("DELETE", rf"documents/{UUID}"),
         ("GET", rf"documents/{UUID}/versions"), ("POST", rf"documents/{UUID}/versions"),
         ("GET", rf"documents/{UUID}/versions/\d{{1,6}}/content"), ("POST", rf"documents/{UUID}/versions/\d{{1,6}}/restore"),
-        ("GET", rf"documents/{UUID}/integrity"), ("POST", rf"documents/{UUID}/(archive|restore)")]],
+        ("GET", rf"documents/{UUID}/integrity"), ("POST", rf"documents/{UUID}/(archive|restore)"),
+        # resumable uploads (CR-0009)
+        ("GET", r"uploads"), ("POST", r"uploads"), ("GET", rf"uploads/{UUID}"), ("PUT", rf"uploads/{UUID}"),
+        ("DELETE", rf"uploads/{UUID}"), ("POST", rf"uploads/{UUID}/complete")]],
     "content": [(m, re.compile(p)) for m, p in [
-        ("GET", r"jobs"), ("POST", rf"jobs/{UUID}/\d{{1,6}}/retry"),
-        ("GET", rf"documents/{UUID}/versions/\d{{1,6}}(/pages|/chunks|/tables)?")]],
+        ("GET", r"jobs"), ("POST", rf"jobs/{UUID}/\d{{1,6}}/(retry|cancel)"),
+        ("GET", rf"documents/{UUID}/versions/\d{{1,6}}(/pages|/chunks|/tables|/datasets)?"),
+        ("GET", rf"documents/{UUID}/versions/\d{{1,6}}/datasets/\d{{1,4}}/rows")]],
     "search": [(m, re.compile(p)) for m, p in [
-        ("POST", r"search"), ("GET", r"jobs"), ("GET", rf"documents/{UUID}"), ("POST", rf"documents/{UUID}/reindex")]],
+        ("POST", r"search"), ("GET", r"jobs"), ("GET", rf"documents/{UUID}"), ("POST", rf"documents/{UUID}/reindex"),
+        ("POST", rf"jobs/{UUID}/\d{{1,6}}/cancel")]],
     "assistant": [(m, re.compile(p)) for m, p in [
         ("GET", r"models"), ("GET", r"conversations"), ("POST", r"conversations"),
         ("GET", rf"conversations/{UUID}"), ("PATCH", rf"conversations/{UUID}"), ("DELETE", rf"conversations/{UUID}"),
         ("POST", rf"conversations/{UUID}/messages"), ("POST", r"compare/diff"), ("POST", r"assist/rewrite")]],
 }
 UPLOAD_ROUTES = (re.compile(r"documents"), re.compile(rf"documents/{UUID}/versions"))
-FORWARD_REQ = ("content-type", "content-length", "accept", "x-cdip-metadata", "x-cdip-version-metadata", "x-content-sha256")
-FORWARD_RESP = ("content-type", "content-length", "content-disposition", "etag", "x-cdip-sha256", "x-cdip-content-reused")
+FORWARD_REQ = ("content-type", "content-length", "accept", "x-cdip-metadata", "x-cdip-version-metadata", "x-content-sha256",
+               "upload-offset")
+FORWARD_RESP = ("content-type", "content-length", "content-disposition", "etag", "x-cdip-sha256", "x-cdip-content-reused",
+                "upload-offset")
 MAX_JSON_BODY = 1 * 1024 * 1024
 _INTERNAL = re.compile(r"\bM\d{2}\b|cdip-|https?://|asyncpg|postgres|ollama|traceback", re.I)
 
@@ -200,8 +207,11 @@ class Gateway:
             return error(request, 401, "unauthenticated")
         headers = {k: v for k, v in request.headers.items() if k.lower() in FORWARD_REQ}
         headers.update(self._auth(request, tok))
-        upload = request.method == "POST" and alias == "files" and any(rx.fullmatch(path) for rx in UPLOAD_ROUTES) \
-            and request.headers.get("content-type", "").startswith("application/pdf")
+        # file bodies are streamed, never buffered: single-request uploads and resumable blocks
+        upload = alias == "files" and (
+            (request.method == "PUT" and path.startswith("uploads/"))
+            or (request.method == "POST" and any(rx.fullmatch(path) for rx in UPLOAD_ROUTES)
+                and not request.headers.get("content-type", "").startswith("application/json")))
         content: Any = None
         if request.method in ("POST", "PATCH", "PUT"):
             if upload:
@@ -212,6 +222,8 @@ class Gateway:
                     return error(request, 413, "too_large")
                 content = body
         timeout = self.s.http_timeout_s
+        if upload or (alias == "files" and path.endswith("/complete")):   # hashing + validation of a large file
+            timeout = self.s.upload_timeout_s
         if upload:
             timeout = self.s.upload_timeout_s
         elif alias == "assistant" and path.endswith("/messages"):
@@ -319,12 +331,12 @@ class Gateway:
         ix = out["stages"]["index"]
         if ix["status"] == "done":
             out["status"] = "ready"
+        elif "cancelled" in (ex_status, ix["status"]):
+            out["status"] = "cancelled"
         elif "error" in (ex_status, ix["status"]):
             out["status"] = "error"
-        elif ex_status in ("done",):
+        elif ex_status == "done":
             out["status"] = "indexing"
-        elif ex_status in ("running", "queued", "extracting", "pending"):
-            out["status"] = "processing"
         else:
             out["status"] = "processing"
         out["searchable_version"] = ix.get("active_version")

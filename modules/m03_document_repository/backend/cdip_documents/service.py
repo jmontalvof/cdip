@@ -30,7 +30,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .config import DocumentsSettings
 from .db import Database
 from .errors import ApiError
+from .filecheck import run_file_check
+from .formats import FORMATS, format_of, media_type
 from .lifecycle import EVENT_FOR_ACTION, InvalidTransition, LegalHold, accepts_new_version, next_state
+from .limits import StorageLimits, parse_row, settings_dict
 from .pdfcheck import run_check
 from .storage import BlobMissing, BlobStore, InsufficientStorage, TmpBlob, TooLarge, owner_key
 
@@ -210,6 +213,9 @@ class Repository:
         self.settings, self.db, self.store = settings, db, store
         self.fault_after_publish = None  # test hook (isolated tests only): callable raising SimulatedCrash
         self._pdf_slots = asyncio.Semaphore(settings.pdf_check_concurrency)  # bounded CPU/memory on the shared host
+        # CR-0009: effective storage settings (environment defaults until an administrator saves them)
+        self.limits = StorageLimits.initial(settings)
+        self.limits_meta: dict[str, Any] = {"revision": 0, "updated_by": None, "updated_at": None}
         self.counters = {"ingested": 0, "deduplicated": 0, "rejected": 0, "integrity_failures": 0, "purged": 0,
                          "orphans_removed": 0, "tmp_removed": 0, "bytes_ingested": 0}
 
@@ -251,52 +257,133 @@ class Repository:
         return row
 
     # ================================================================ ingestion
+    # ================================================================ storage settings (CR-0009)
+    async def load_limits(self, conn) -> None:
+        """Administrator settings are authoritative once saved (run when the database connects)."""
+        row = await conn.fetchrow("SELECT * FROM storage_settings WHERE id = 1")
+        if row is not None:
+            self.limits = StorageLimits.model_validate(parse_row(row["settings"]))
+            self.limits_meta = {"revision": row["revision"], "updated_by": row["updated_by"], "updated_at": iso(row["updated_at"])}
+
+    def settings_view(self) -> dict:
+        m = self.limits_meta
+        return settings_dict(self.limits, m["revision"], m["updated_by"], m["updated_at"])
+
+    async def update_limits(self, actor: str, data: dict, cid: str) -> dict:
+        try:
+            new = StorageLimits.model_validate(data)
+        except ValidationError as exc:
+            raise ApiError(422, "invalid_settings", "; ".join(str(e["msg"]) for e in exc.errors())[:300]) from exc
+        async with self.db.tx() as conn:
+            row = await conn.fetchrow(
+                "INSERT INTO storage_settings (id, settings, revision, updated_by, updated_at) VALUES (1, $1::jsonb, 1, $2, now()) "
+                "ON CONFLICT (id) DO UPDATE SET settings = EXCLUDED.settings, revision = storage_settings.revision + 1, "
+                "updated_by = EXCLUDED.updated_by, updated_at = now() RETURNING *", json.dumps(new.model_dump()), actor)
+            await self._audit(conn, actor, "storage.settings_updated", cid, None, None,
+                              {"before": self.limits.model_dump(), "after": new.model_dump(), "revision": row["revision"]})
+        self.limits = new
+        self.limits_meta = {"revision": row["revision"], "updated_by": actor, "updated_at": iso(row["updated_at"])}
+        return self.settings_view()
+
+    async def room(self, conn, okey: str, exclude_session: uuid.UUID | None = None) -> int:
+        """Bytes an owner may still add: global quota (and per-user quota, if set) minus what is stored AND what
+        open upload sessions have already reserved."""
+        lim = self.limits
+        reserved = await conn.fetchrow(
+            "SELECT coalesce(sum(size_bytes), 0) AS total, coalesce(sum(size_bytes) FILTER (WHERE owner_key = $1), 0) AS mine "
+            "FROM upload_sessions WHERE state = 'open' AND ($2::uuid IS NULL OR id <> $2)", okey, exclude_session)
+        room = lim.storage_quota_bytes - await self._used_bytes(conn) - int(reserved["total"])
+        if lim.user_quota_bytes is not None:
+            mine = int(await conn.fetchval("SELECT coalesce(sum(size_bytes), 0) FROM blobs WHERE owner_key = $1", okey))
+            room = min(room, lim.user_quota_bytes - mine - int(reserved["mine"]))
+        return room
+
+    def check_size(self, size: int | None, room: int) -> None:
+        lim = self.limits
+        if size is not None and lim.max_file_bytes is not None and size > lim.max_file_bytes:
+            raise ApiError(413, "too_large", f"máximo {lim.max_file_bytes} bytes")
+        if room <= 0 or (size is not None and size > room):
+            raise ApiError(507, "quota_exceeded")
+        if self.store.free_bytes() - (size or 0) < lim.min_free_bytes:
+            raise ApiError(507, "insufficient_storage")
+
+    def resolve_format(self, filename: str) -> str:
+        fmt = format_of(filename)
+        if fmt is None:
+            raise ApiError(415, "unsupported_format", "formato no admitido")
+        if fmt not in self.limits.enabled_formats:
+            raise ApiError(415, "format_disabled", f"el formato {FORMATS[fmt]['label']} está deshabilitado")
+        return fmt
+
+    async def validate_file(self, path, fmt: str, size: int) -> dict:
+        """Content validation in a sandboxed subprocess; time and CPU grow with the size (no fixed size limit)."""
+        s = self.settings
+        extra = size / (1024 * 1024) * s.check_seconds_per_mib
+        timeout, cpu = s.pdf_check_timeout_s + extra, int(s.pdf_check_cpu_s + extra)
+        async with self._pdf_slots:
+            if fmt == "pdf":
+                return await run_check(path, timeout, s.pdf_check_memory_mib, cpu)
+            return await run_file_check(path, fmt, timeout, s.pdf_check_memory_mib, cpu, self.limits.zip_max_ratio,
+                                        self.limits.zip_max_entries)
+
+    async def default_filename(self, okey: str, document_id: uuid.UUID) -> str:
+        async with self.db.acquire() as conn:
+            d = await self._owned_doc(conn, okey, document_id)
+            cur = await self._current(conn, d)
+        return cur["original_filename"] if cur is not None else ""
+
+    # ================================================================ ingestion
     async def ingest(self, subject: str, meta: IngestRequest | None, chunks: AsyncIterator[bytes],
                      content_length: int | None, expected_sha: str | None, cid: str,
                      document_id: uuid.UUID | None = None, original_filename: str | None = None,
                      version_meta: "VersionMeta | None" = None) -> tuple[dict, bool]:
-        s, okey = self.settings, owner_key(subject)
+        """Single-request upload, streamed to disk. Large files should use resumable upload sessions (uploads.py)."""
+        okey = owner_key(subject)
+        vm = version_meta or VersionMeta()
         if expected_sha is not None and not SHA_RE.match(expected_sha):
             raise ApiError(422, "invalid_request", "X-Content-SHA256 debe ser hexadecimal de 64 caracteres")
-        if content_length is not None and content_length > s.max_document_bytes:
-            raise ApiError(413, "too_large", f"máximo {s.max_document_bytes} bytes")
+        if document_id is not None and not (vm.original_filename or original_filename):
+            original_filename = await self.default_filename(okey, document_id)
+        filename = sanitize_filename(meta.original_filename if meta else (vm.original_filename or original_filename or ""))
+        fmt = self.resolve_format(filename)
         async with self.db.acquire() as conn:  # 503 before reading any byte if the database is down
-            used = await self._used_bytes(conn)
             if document_id is not None:
                 d = await self._owned_doc(conn, okey, document_id)
                 if not accepts_new_version(d["state"]):
                     raise ApiError(409, "invalid_transition", f"estado {d['state']}")
-        remaining = s.storage_quota_bytes - used
-        if remaining <= 0 or (content_length is not None and content_length > remaining):
-            raise ApiError(507, "quota_exceeded")
-        if self.store.free_bytes() - (content_length or 0) < s.min_free_bytes:
-            raise ApiError(507, "insufficient_storage")
-        limit = min(s.max_document_bytes, remaining)
+            room = await self.room(conn, okey)
+        self.check_size(content_length, room)
+        max_file = self.limits.max_file_bytes
+        limit = min(max_file, room) if max_file is not None else room
         try:
             tmp = await self.store.write_stream(chunks, limit)
         except TooLarge as exc:
-            raise ApiError(413, "too_large") if exc.limit == s.max_document_bytes else ApiError(507, "quota_exceeded")
+            raise ApiError(413, "too_large") if exc.limit == max_file else ApiError(507, "quota_exceeded")
         except InsufficientStorage as exc:
             raise ApiError(507, "insufficient_storage") from exc
         try:
-            if tmp.size == 0:
-                raise ApiError(422, "invalid_pdf", "empty")
             if expected_sha is not None and expected_sha != tmp.sha256:
                 raise ApiError(422, "checksum_mismatch")
-            async with self._pdf_slots:
-                check = await run_check(tmp.path, s.pdf_check_timeout_s, s.pdf_check_memory_mib, s.pdf_check_cpu_s)
-            if not check["ok"]:
-                self.counters["rejected"] += 1
-                await self._audit_rejection(subject, cid, check["reason"], tmp)
-                raise ApiError(422, "invalid_pdf", check["reason"])
-            vm = version_meta or VersionMeta()
-            filename = sanitize_filename(meta.original_filename if meta else (vm.original_filename or original_filename or ""))
-            result = await self._store_version(subject, okey, meta, tmp, check, filename, cid, document_id, vm)
-            self.counters["ingested"] += 1
-            self.counters["bytes_ingested"] += tmp.size
-            return result
+            return await self.finish_ingest(subject, okey, meta, tmp, fmt, filename, cid, document_id, vm)
         finally:
             self.store.discard(tmp.path)  # no-op once published
+
+    async def finish_ingest(self, subject, okey, meta, tmp: TmpBlob, fmt: str, filename: str, cid: str,
+                            document_id, vm: "VersionMeta") -> tuple[dict, bool]:
+        """Validate the received file by its content and store it as a new document or a new version."""
+        code = "invalid_pdf" if fmt == "pdf" else "invalid_file"
+        if tmp.size == 0:
+            raise ApiError(422, code, "empty")
+        check = await self.validate_file(tmp.path, fmt, tmp.size)
+        if not check["ok"]:
+            self.counters["rejected"] += 1
+            await self._audit_rejection(subject, cid, check["reason"], tmp)
+            raise ApiError(422, code, check["reason"])
+        check = {**check, "media_type": media_type(fmt)}
+        result = await self._store_version(subject, okey, meta, tmp, check, filename, cid, document_id, vm)
+        self.counters["ingested"] += 1
+        self.counters["bytes_ingested"] += tmp.size
+        return result
 
     async def _audit_rejection(self, subject: str, cid: str, reason: str, tmp: TmpBlob) -> None:
         try:
@@ -322,7 +409,7 @@ class Repository:
                                            "FOR UPDATE", okey, tmp.sha256)
                 reused = blob is not None and blob["verify_status"] == "ok" and self.store.exists(okey, tmp.sha256)
                 if not reused:
-                    if blob is None and await self._used_bytes(conn) + tmp.size > s.storage_quota_bytes:
+                    if blob is None and await self._used_bytes(conn) + tmp.size > self.limits.storage_quota_bytes:
                         raise ApiError(507, "quota_exceeded")
                     created_new_file = await asyncio.to_thread(self.store.commit, tmp, okey)
                     created_new_file = created_new_file and blob is None
@@ -349,12 +436,12 @@ class Repository:
                     "INSERT INTO document_versions (document_id, version, owner_key, sha256, size_bytes, media_type, "
                     "original_filename, page_count, pdf_version, encrypted, active_content, integrity, created_at, created_by, "
                     "parent_version, change_description, validation) "
-                    "VALUES ($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8,$9,$10::jsonb,'ok',$11,$12,$13,$14,$15::jsonb)",
+                    "VALUES ($1,$2,$3,$4,$5,$16,$6,$7,$8,$9,$10::jsonb,'ok',$11,$12,$13,$14,$15::jsonb)",
                     doc_id, version, okey, tmp.sha256, tmp.size, filename, check.get("page_count"),
                     check.get("pdf_version"), bool(check.get("encrypted")), json.dumps(check["active_content"]), ts, subject,
                     None if version == 1 else version - 1,
                     (vm.change_description or ("Versión original" if version == 1 else "")).strip(),
-                    json.dumps(vm.validation))
+                    json.dumps(vm.validation), check["media_type"])
                 action = "document.stored" if version == 1 else "document.version_added"
                 await self._audit(conn, subject, action, cid, doc_id, version,
                                   {"sha256": tmp.sha256, "size_bytes": tmp.size, "content_reused": reused})
@@ -492,7 +579,9 @@ class Repository:
         return {"generated_at": iso(now()),
                 "documents": {k: int(states.get(k, 0)) for k in ("stored", "archived", "deleted", "purged", "quarantined")},
                 "versions": int(versions), "blobs": int(blobs), "stored_bytes": used,
-                "quota_bytes": s.storage_quota_bytes, "max_document_bytes": s.max_document_bytes,
+                "quota_bytes": self.limits.storage_quota_bytes, "max_document_bytes": self.limits.max_file_bytes,
+                "user_quota_bytes": self.limits.user_quota_bytes,
+                "formats": list(self.limits.enabled_formats),
                 "retention_days": s.retention_days, "ingestion_allowed": ingestion_allowed,
                 "integrity": {k: int(integ.get(k, 0)) for k in ("ok", "corrupted", "missing")}}
 

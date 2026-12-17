@@ -68,6 +68,13 @@ class Peers:
                 return httpx.Response(200, json={"id": path.rsplit("/", 1)[1], **json.loads(req.content)})
             if path == "/api/v1/audit":
                 return httpx.Response(200, json={"items": [{"seq": 1, "action": "auth.login", "outcome": "ok"}]})
+        if host == "cdip-m03" and path == "/api/v1/admin/storage-settings":
+            if auth != f"Bearer {ADMIN_TOK}":
+                return httpx.Response(403, json={"error": {"code": "forbidden", "message": "Sin permiso."}})
+            if req.method == "PUT" and json.loads(req.content).get("storage_quota_bytes", 0) <= 0:
+                return httpx.Response(422, json={"error": {"code": "invalid_settings",
+                                                           "message": "La configuración de almacenamiento no es válida."}})
+            return httpx.Response(200, json={"revision": 1 if req.method == "PUT" else 0})
         if host == "cdip-m07" and path.startswith("/api/v1/llm/"):
             if auth != f"Bearer {ADMIN_TOK}":
                 return httpx.Response(403, json={"error": {"code": "forbidden", "message": "Sin permiso."}})
@@ -237,3 +244,18 @@ def test_ai_provider_admin_is_proxied_with_the_admins_token(env):
     assert c.post("/api/v2/admin/ai/rollback", headers=CSRF).json()["restored"] is True
     assert c.post("/api/v2/admin/ai/test", json={"provider": "ollama", "fast_model": "a", "precise_model": "b"}, headers=CSRF).status_code == 200
     assert c.post("/api/v2/admin/ai/delete-all", json={}, headers=CSRF).status_code == 404  # allow-list
+
+
+def test_storage_settings_are_admin_only_proxied_with_the_admins_token(env):
+    """CR-0009: «Archivos y cargas» reads and writes the repository settings; M03 authorises and audits."""
+    c, peers = env
+    assert c.get("/api/v2/admin/storage").status_code == 401
+    c.cookies.set("cdip_admin_session", USER_TOK)
+    assert c.get("/api/v2/admin/storage").status_code == 403
+    admin(c)
+    assert c.get("/api/v2/admin/storage").json() == {"revision": 0}
+    assert peers.calls[-1].url.host == "cdip-m03" and peers.calls[-1].headers["authorization"] == f"Bearer {ADMIN_TOK}"
+    assert c.put("/api/v2/admin/storage", json={"storage_quota_bytes": 5}).status_code == 403  # CSRF
+    assert c.put("/api/v2/admin/storage", json={"storage_quota_bytes": 5}, headers=CSRF).json() == {"revision": 1}
+    r = c.put("/api/v2/admin/storage", json={"storage_quota_bytes": 0}, headers=CSRF)
+    assert r.status_code == 422 and "no es válida" in r.json()["error"]["message"]

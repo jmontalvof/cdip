@@ -6,7 +6,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m05_vector_engine/Dockerfile
-    image: cdip-m05:0.1.0
+    image: cdip-m05:0.2.0
     container_name: cdip-m05
     hostname: cdip-m05
     environment:

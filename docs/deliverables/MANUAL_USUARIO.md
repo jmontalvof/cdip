@@ -33,22 +33,35 @@ Tus documentos y conversaciones son privados: nadie más puede verlos, ni siquie
 
 En pantallas pequeñas el menú se abre con el botón ☰. Puedes elegir el tema claro, oscuro o tecnológico.
 
-## 3. Cargar documentos
+## 3. Adjuntar archivos
 
-1. Entra en «Cargar PDF».
+1. Entra en «Adjuntar archivos».
 2. Arrastra los archivos a la zona indicada o haz clic para elegirlos (puedes seleccionar varios).
-3. Cada archivo muestra su progreso real en tres etapas: «Subida», «Extracción de texto» (página x de y; incluye el OCR
-   de páginas escaneadas y las tablas) e «Indexación para la búsqueda» (fragmento x de y), hasta llegar a «Listo».
-4. Solo se aceptan archivos PDF válidos. Los archivos dañados o que no son PDF se rechazan con un mensaje explicativo.
+3. Formatos: **PDF, Excel (XLSX y XLS), Word (DOCX), PowerPoint (PPTX), CSV, TXT, Markdown, JSON y XML**. No hay un
+   límite fijo de tamaño; el administrador puede fijar cuotas y un máximo, que la pantalla muestra si existe.
+4. La carga se envía por bloques. Puedes pulsar «Cancelar carga» y después «Reanudar»; si la red falla, continúa sola
+   desde donde se quedó. No cierres la pestaña mientras se sube.
+5. Cada archivo muestra su progreso real en tres etapas: «Subida», «Extracción de texto» e «Indexación para la
+   búsqueda», hasta «Listo». Durante el procesamiento puedes «Cancelar procesamiento» y «Reintentar».
+6. Los archivos se comprueban por su contenido: se rechazan los dañados, los renombrados, los libros con macros
+   (XLSM/DOCM/PPTM) y los comprimidos sospechosos. Las macros y los objetos nunca se ejecutan.
 
-Si el mismo PDF ya estaba guardado, no se duplica: se reutiliza el contenido existente.
+Si el mismo archivo ya estaba guardado, no se duplica: se reutiliza el contenido existente.
+
+### Preguntar cálculos sobre hojas de datos
+
+Con un Excel, un CSV o una lista de registros JSON o XML puedes preguntar, por ejemplo, «¿Cuál es la suma del importe de
+la región Norte en enero de 2026?», «media de unidades por región» o «¿cuántas filas hay?». El resultado se **calcula
+sobre todos los datos** (no lo escribe el modelo) e indica la hoja, el rango y las celdas; las filas de «Total» no se
+suman dos veces. Si la pregunta no deja clara la columna o el filtro, el asistente lo pregunta en lugar de suponerlo.
+Al pulsar la cita, el visor muestra las filas citadas.
 
 ## 4. Preguntar al asistente
 
 1. En «Nueva conversación», escribe tu pregunta y pulsa «Enviar» (o la tecla Intro).
 2. Por defecto se consultan todos tus documentos. Con «Elegir documentos» puedes limitar la consulta a algunos: el
    asistente usa **solo** los documentos elegidos.
-   - «Adjuntar PDF» sube archivos sin salir de la conversación: se guardan en «Mis documentos», se añaden a la
+   - «Adjuntar archivos» sube archivos sin salir de la conversación: se guardan en «Mis documentos», se añaden a la
      selección y muestran su progreso. «Enviar» espera a que estén listos; tu pregunta no se pierde.
    - Si sales a otra pantalla y vuelves, la pregunta que estabas escribiendo y los documentos elegidos siguen ahí.
    - Al reabrir una conversación desde «Historial» se recuperan sus mensajes, sus citas y los documentos de la última
@@ -63,9 +76,11 @@ Si el mismo PDF ya estaba guardado, no se duplica: se reutiliza el contenido exi
 El asistente solo usa el contenido de tus documentos. No obedece instrucciones escritas dentro de los documentos y no
 revela información interna.
 
-## 5. Leer documentos (Visor PDF)
+## 5. Leer documentos (Visor)
 
-- Navega con ‹ y › o escribe el número de página; amplía o reduce con − y ＋.
+- En documentos que no son PDF cada «página» es una hoja, diapositiva, sección o bloque de líneas; las hojas se muestran
+  como tabla con sus números de fila.
+- Navega con ‹ y › o escribe el número de página; amplía o reduce con − y ＋ (PDF).
 - El texto se puede seleccionar y copiar.
 - Puedes elegir cualquier versión del documento; se avisa cuando no es la actual.
 - Botones: Descargar, Editar, Versiones y Preguntar (abre el asistente con ese documento seleccionado).

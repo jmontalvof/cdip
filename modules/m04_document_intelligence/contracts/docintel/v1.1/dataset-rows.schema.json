@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/docintel.dataset-rows/1.0.0",
+  "title": "Dataset Rows",
+  "description": "A block of rows of one dataset, with the row number in the source file, to verify a cited range (CR-0009).",
+  "x-cdip-contract": {
+    "name": "docintel.dataset-rows",
+    "version": "1.0.0",
+    "owner": "M04",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_id",
+    "version",
+    "dataset",
+    "sheet",
+    "columns",
+    "rows",
+    "first_row",
+    "last_row"
+  ],
+  "properties": {
+    "document_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dataset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sheet": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "letter",
+          "name"
+        ],
+        "properties": {
+          "letter": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "rows": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "row",
+          "cells"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "first_row": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_row": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

@@ -96,3 +96,8 @@
   - declaración de falta de evidencia;
   - reescritura.
 - E2E operativa (`scripts/m07_e2e.sh`): cadena real M14 → M03 → M04 → M05 → M07 con el modelo local.
+
+## CR-0009 — Multiformato y archivos masivos
+
+**0.3.0.** Las preguntas de cálculo sobre datos tabulares se planifican con reglas (`tables.py`) y las calcula M04; el
+modelo no interviene. Citas con localizador (`rag.message@1.1.0`). Documentos grandes muestreados por bloques.

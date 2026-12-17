@@ -3,9 +3,10 @@ manifest_version: 1
 id: M04
 slug: document-intelligence
 name: Document Intelligence
-version: 0.1.0
+version: 0.2.0
 description: >-
-  Asynchronous, page-level processing of PDF versions stored in M03: text lines with coordinates, scanned-page
+  Asynchronous processing of the versions stored in M03 (CR-0009: PDF, XLSX, XLS, DOCX, PPTX, CSV, TXT, MD, JSON, XML
+  with independent extractors; tabular data in Parquet with deterministic queries and cell citations). For PDF: text lines with coordinates, scanned-page
   detection and OCR (Tesseract spa+eng), tables, image boxes, metadata (Info, XMP, fonts), outline and page-bounded
   chunks associated to document, version and page. Originals are never modified. Publishes docintel.* events for M05.
 criticality: high
@@ -25,6 +26,11 @@ contracts:
     - {name: docintel.chunk, version: 1.0.0, path: contracts/docintel/v1/chunk.schema.json}
     - {name: docintel.event, version: 1.0.0, path: contracts/docintel/v1/event.schema.json}
     - {name: docintel.stats, version: 1.0.0, path: contracts/docintel/v1/stats.schema.json}
+    - {name: docintel.chunk, version: 1.1.0, path: contracts/docintel/v1.1/chunk.schema.json}
+    - {name: docintel.dataset, version: 1.0.0, path: contracts/docintel/v1.1/dataset.schema.json}
+    - {name: docintel.table-query, version: 1.0.0, path: contracts/docintel/v1.1/table-query.schema.json}
+    - {name: docintel.table-result, version: 1.0.0, path: contracts/docintel/v1.1/table-result.schema.json}
+    - {name: docintel.dataset-rows, version: 1.0.0, path: contracts/docintel/v1.1/dataset-rows.schema.json}
   consumes:
     - core.health-report@^1.0
     - core.module-manifest@^1.0
@@ -36,6 +42,8 @@ capabilities:
   - docintel.extraction
   - docintel.ocr
   - docintel.chunking
+  - docintel.datasets
+  - docintel.table-query
 events:
   publishes:
     - docintel.event@1.0.0

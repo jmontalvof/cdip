@@ -30,17 +30,19 @@ from . import MODULE_ID, __version__
 from .config import DocumentsSettings
 from .core_client import CoreClient, CoreUnavailable
 from .db import Database, DatabaseUnavailable, MigrationError
+from .formats import FORMATS, FORMAT_BY_MEDIA
 from .errors import ApiError
 from .iam_client import IdentityUnavailable, Introspector, Principal, Unauthenticated
 from .policy import DEFAULT_SUBJECT, INGESTION_ALLOWED
 from .registration import Registrar
 from .service import IntegrityFailure, MetadataPatch, Repository, parse_metadata_header, parse_version_header
 from .storage import BlobStore, InsufficientStorage, StorageError
+from .uploads import UploadCreate, UploadManager
 
 log = logging.getLogger("cdip.documents")
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 _SUBJECT_RE = re.compile(r"^[a-z]+:[A-Za-z0-9._@-]{1,64}$")  # test harness subjects only
-CONTENT_CSP = "sandbox; default-src 'none'"  # a PDF opened from the API can never run scripts in the browser
+CONTENT_CSP = "sandbox; default-src 'none'"  # content opened from the API can never run scripts in the browser
 WRITE_ACTIONS = ("archive", "restore", "release")
 
 
@@ -73,6 +75,8 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
     db = Database(settings)
     store = BlobStore(settings.blob_root)
     repo = Repository(settings, db, store)
+    uploads = UploadManager(repo)
+    db.on_connect = repo.load_limits
     state: dict[str, Any] = {"core_reachable": False, "core_checked": False, "migration_error": None,
                              "storage_error": None, "last_reconcile": None, "last_purge": None, "last_verify": None}
     requests: dict[tuple[str, str], int] = {}
@@ -103,6 +107,13 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
         p = await principal(request)
         request.state.principal = p
         return None if p.is_service else p.subject
+
+    async def admin(request: Request) -> str:
+        """Storage settings: only a USER with the ADMINISTRADOR role (CR-0009); services and tests never."""
+        p = await principal(request)
+        if p.kind != "user" or p.role != "ADMINISTRADOR":
+            raise ApiError(403, "forbidden")
+        return p.subject
 
     async def writer(request: Request) -> str:
         if not writes_enabled:
@@ -161,6 +172,7 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
         log.info("cdip-m03 %s started (ingestion_allowed=%s)", __version__, ingestion_allowed)
         try:
             store.ensure_layout()
+            uploads.ensure_layout()
         except Exception as exc:
             state["storage_error"] = type(exc).__name__
             log.error("blob store unavailable: %s", exc)
@@ -177,6 +189,8 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
             tasks.append(asyncio.create_task(loop(
                 "reconcile", settings.reconcile_interval_s,
                 lambda cid: repo.reconcile(cid, settings.reconcile_grace_s), settings.reconcile_interval_s)))
+            tasks.append(asyncio.create_task(loop(
+                "uploads", min(settings.reconcile_interval_s, 600), lambda cid: uploads.expire(cid, settings.reconcile_grace_s), 120)))
         yield
         for task in tasks:
             task.cancel()
@@ -188,6 +202,7 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
 
     app = FastAPI(title="CDIP M03 Document Repository", version=__version__, lifespan=lifespan,
                   docs_url="/docs" if settings.environment != "prod" else None, redoc_url=None)
+    app.state.uploads = uploads
     app.state.repo, app.state.db, app.state.store, app.state.registrar, app.state.status = repo, db, store, registrar, state
 
     @app.middleware("http")
@@ -278,7 +293,7 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
             pass
         for k, v in gauges.items():
             lines += [f"# TYPE cdip_m03_{k} gauge", f"cdip_m03_{k} {v}"]
-        for k, v in repo.counters.items():
+        for k, v in {**repo.counters, **{f"uploads_{k}": v for k, v in uploads.counters.items()}}.items():
             lines += [f"# TYPE cdip_m03_{k}_total counter", f"cdip_m03_{k}_total {v}"]
         return "\n".join(lines) + "\n"
 
@@ -293,9 +308,13 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
     def config() -> dict[str, Any]:
         return {"module_id": MODULE_ID, "version": __version__, "locale": "es-ES",
                 "ingestion_allowed": writes_enabled, "writes_require": "usuario autenticado (M14)",
-                "max_document_bytes": settings.max_document_bytes,
-                "storage_quota_bytes": settings.storage_quota_bytes, "retention_days": settings.retention_days,
-                "accepted_media_types": ["application/pdf"]}
+                # CR-0009: no fixed size limit (null); quotas, free space and resources bound every upload
+                "max_document_bytes": repo.limits.max_file_bytes, "storage_quota_bytes": repo.limits.storage_quota_bytes,
+                "user_quota_bytes": repo.limits.user_quota_bytes, "retention_days": settings.retention_days,
+                "upload_chunk_bytes": repo.limits.upload_chunk_bytes, "max_parallel_uploads": repo.limits.max_parallel_uploads,
+                "accepted_media_types": [FORMATS[f]["media_type"] for f in repo.limits.enabled_formats],
+                "formats": [{"format": f, "media_type": FORMATS[f]["media_type"], "label": FORMATS[f]["label"]}
+                            for f in repo.limits.enabled_formats]}
 
     @app.get("/api/v1/documents")
     async def list_documents(request: Request, limit: int = Query(20, ge=1, le=100), cursor: str | None = None,
@@ -322,11 +341,12 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
             except IntegrityFailure:
                 log.error("integrity failure while streaming %s v%s: transfer aborted", doc_id, version)
                 raise
-        name = meta["original_filename"]
+        name, mtype = meta["original_filename"], meta["media_type"]
+        ext = FORMAT_BY_MEDIA.get(mtype, "pdf")
         headers = {"Content-Length": str(meta["size_bytes"]), "ETag": f'"sha256:{meta["sha256"]}"',
-                   "Content-Disposition": f"attachment; filename=\"documento.pdf\"; filename*=UTF-8''{quote(name)}",
+                   "Content-Disposition": f"attachment; filename=\"documento.{ext}\"; filename*=UTF-8''{quote(name)}",
                    "Content-Security-Policy": CONTENT_CSP, "X-CDIP-SHA256": meta["sha256"]}
-        return StreamingResponse(guarded(), media_type="application/pdf", headers=headers)
+        return StreamingResponse(guarded(), media_type=mtype, headers=headers)
 
     @app.get("/api/v1/documents/{doc_id}/integrity")
     async def integrity(request: Request, doc_id: str, version: int | None = Query(None, ge=1)):
@@ -374,6 +394,78 @@ def create_app(settings: DocumentsSettings | None = None, *, ingestion_allowed: 
                                         request.state.cid, document_id=parse_id(doc_id), original_filename=filename,
                                         version_meta=vm)
         return JSONResponse(doc, 201, headers={"X-CDIP-Content-Reused": str(reused).lower()})
+
+    # ------------------------------------------------------------------ resumable uploads (CR-0009)
+    def parse_upload(upload_id: str) -> uuid.UUID:
+        try:
+            return uuid.UUID(upload_id)
+        except ValueError as exc:
+            raise ApiError(404, "not_found") from exc
+
+    @app.post("/api/v1/uploads", status_code=201)
+    async def upload_create(request: Request):
+        subject = await writer(request)
+        raw = await request.body()
+        if len(raw) > 16384:
+            raise ApiError(413, "invalid_request")
+        try:
+            body = UploadCreate.model_validate_json(raw or b"{}")
+        except ValidationError as exc:
+            raise ApiError(422, "invalid_metadata") from exc
+        return JSONResponse(await uploads.create(subject, body, request.state.cid), 201)
+
+    @app.get("/api/v1/uploads")
+    async def upload_list(request: Request):
+        return {"items": await uploads.list(await writer(request))}
+
+    @app.get("/api/v1/uploads/{upload_id}")
+    async def upload_get(request: Request, upload_id: str):
+        return await uploads.get(await writer(request), parse_upload(upload_id))
+
+    @app.put("/api/v1/uploads/{upload_id}")
+    async def upload_append(request: Request, upload_id: str):
+        subject = await writer(request)
+        try:
+            offset = int(request.headers.get("upload-offset", ""))
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", "cabecera Upload-Offset obligatoria") from exc
+        if offset < 0:
+            raise ApiError(400, "invalid_request")
+        out = await uploads.append(subject, parse_upload(upload_id), offset, length_header(request), request.stream())
+        return JSONResponse(out, 200, headers={"Upload-Offset": str(out["received_bytes"])})
+
+    @app.post("/api/v1/uploads/{upload_id}/complete", status_code=201)
+    async def upload_complete(request: Request, upload_id: str):
+        subject = await writer(request)
+        doc, reused = await uploads.complete(subject, parse_upload(upload_id), request.state.cid)
+        return JSONResponse(doc, 201, headers={"X-CDIP-Content-Reused": str(reused).lower()})
+
+    @app.delete("/api/v1/uploads/{upload_id}")
+    async def upload_cancel(request: Request, upload_id: str):
+        subject = await writer(request)
+        return await uploads.cancel(subject, parse_upload(upload_id), request.state.cid)
+
+    # ------------------------------------------------------------------ storage settings (ADMINISTRADOR, CR-0009)
+    @app.get("/api/v1/admin/storage-settings")
+    async def storage_settings(request: Request):
+        await admin(request)
+        return repo.settings_view()
+
+    @app.put("/api/v1/admin/storage-settings")
+    async def storage_settings_update(request: Request):
+        actor = await admin(request)
+        raw = await request.body()
+        if len(raw) > 16384:
+            raise ApiError(413, "invalid_request")
+        try:
+            data = json.loads(raw or b"{}")
+        except ValueError as exc:
+            raise ApiError(422, "invalid_settings") from exc
+        if not isinstance(data, dict):
+            raise ApiError(422, "invalid_settings")
+        for k in ("revision", "updated_by", "updated_at", "formats"):  # read-only fields of the GET view
+            data.pop(k, None)
+        return await repo.update_limits(actor, data, request.state.cid)
 
     @app.post("/api/v1/documents/{doc_id}/versions/{version}/restore", status_code=201)
     async def restore(request: Request, doc_id: str, version: int):

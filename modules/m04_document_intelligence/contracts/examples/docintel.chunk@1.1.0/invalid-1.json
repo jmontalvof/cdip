@@ -1,0 +1,22 @@
+{
+  "page": 1,
+  "ordinal": 0,
+  "text": "Hoja «Ventas»: 4 filas de datos (filas 2 a 5), 4 columnas.\nColumna A «fecha»: fecha, 3 valores, de 2026-01-02 a 2026-01-04.\nColumna B «region»: texto, 3 valores.\nColumna C «importe»: número, 3 valores, de 0.3 a 200.2, suma 300.6.\nColumna D «codigo»: texto, 3 valores.\nEjemplo, fila 2: fecha=2026-01-02; region=Norte; importe=100.1; codigo=007\nEjemplo, fila 3: fecha=2026-01-03; region=Sur; importe=200.2; codigo=008\nEjemplo, fila 4: fecha=2026-01-04; region=Norte; importe=0.3; codigo=009\nEjemplo, fila 5: fecha=Total; importe=300.6",
+  "source": "html",
+  "locator": {
+    "kind": "sheet",
+    "sheet": "Ventas",
+    "range": "A1:D5"
+  },
+  "section": "Hoja «Ventas»",
+  "bbox": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "id": "3f2b1c4d-1111-4222-8333-944455556666",
+  "document_id": "3f2b1c4d-1111-4222-8333-944455556666",
+  "version": 1,
+  "owner": "user:3f2b1c4d-1111-4222-8333-944455556666"
+}

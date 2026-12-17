@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Upload Session",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "filename",
+    "format",
+    "size_bytes",
+    "received_bytes",
+    "state",
+    "chunk_bytes",
+    "document_id",
+    "result_document_id",
+    "error",
+    "created_at",
+    "updated_at",
+    "expires_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "filename": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^/\\\\\\u0000-\\u001f]+$"
+    },
+    "format": {
+      "enum": [
+        "pdf",
+        "xlsx",
+        "xls",
+        "docx",
+        "pptx",
+        "csv",
+        "txt",
+        "md",
+        "json",
+        "xml"
+      ]
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "received_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "state": {
+      "enum": [
+        "open",
+        "completed",
+        "cancelled",
+        "expired",
+        "failed"
+      ]
+    },
+    "chunk_bytes": {
+      "type": "integer",
+      "minimum": 262144
+    },
+    "document_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "result_document_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$id": "cdip://contracts/documents.upload-session/1.0.0",
+  "x-cdip-contract": {
+    "name": "documents.upload-session",
+    "version": "1.0.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "description": "Resumable upload by blocks (CR-0009, ADR-028). The client appends blocks with PUT and header Upload-Offset = received_bytes, resumes from received_bytes after any failure and completes the session to store the file as a document or a new version. The declared size is reserved against the quotas while the session is open."
+}

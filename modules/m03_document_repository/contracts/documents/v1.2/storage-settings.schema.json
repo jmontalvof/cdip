@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Storage Settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "max_file_bytes",
+    "storage_quota_bytes",
+    "user_quota_bytes",
+    "min_free_bytes",
+    "upload_chunk_bytes",
+    "upload_session_ttl_h",
+    "max_parallel_uploads",
+    "enabled_formats",
+    "zip_max_ratio",
+    "zip_max_entries",
+    "revision",
+    "updated_by",
+    "updated_at",
+    "formats"
+  ],
+  "properties": {
+    "max_file_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1024
+    },
+    "storage_quota_bytes": {
+      "type": "integer",
+      "minimum": 1048576
+    },
+    "user_quota_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1048576
+    },
+    "min_free_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "upload_chunk_bytes": {
+      "type": "integer",
+      "minimum": 262144,
+      "maximum": 67108864
+    },
+    "upload_session_ttl_h": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 720
+    },
+    "max_parallel_uploads": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32
+    },
+    "enabled_formats": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "pdf",
+          "xlsx",
+          "xls",
+          "docx",
+          "pptx",
+          "csv",
+          "txt",
+          "md",
+          "json",
+          "xml"
+        ]
+      }
+    },
+    "zip_max_ratio": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 10000
+    },
+    "zip_max_entries": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 10000000
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "updated_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "formats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "format",
+          "media_type",
+          "label",
+          "enabled"
+        ],
+        "properties": {
+          "format": {
+            "enum": [
+              "pdf",
+              "xlsx",
+              "xls",
+              "docx",
+              "pptx",
+              "csv",
+              "txt",
+              "md",
+              "json",
+              "xml"
+            ]
+          },
+          "media_type": {
+            "enum": [
+              "application/pdf",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.ms-excel",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+              "text/csv",
+              "text/plain",
+              "text/markdown",
+              "application/json",
+              "application/xml"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "$id": "cdip://contracts/documents.storage-settings/1.0.0",
+  "x-cdip-contract": {
+    "name": "documents.storage-settings",
+    "version": "1.0.0",
+    "owner": "M03",
+    "status": "stable"
+  },
+  "description": "Effective storage settings of the repository (CR-0009, ADR-028), editable only by an ADMINISTRADOR (from M01). There is no fixed size limit: max_file_bytes and user_quota_bytes are null when not set; uploads are always bounded by the global quota, the free-space floor and the resources of each module."
+}

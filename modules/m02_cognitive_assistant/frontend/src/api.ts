@@ -1,10 +1,9 @@
 // Same-origin client for the portal backend. The browser never talks to any other service and never holds a token:
 // the session lives in an HttpOnly cookie. State-changing requests carry X-CDIP-Request (CSRF protection).
 import { t } from "./i18n";
-import { b64urlJson } from "./logic";
 import type {
-  Conversation, DiffResult, Doc, DocPage, EditorSession, Models, PortalStatus, Processing, Rewrite, Session,
-  StreamEvent, Task, ValidationReport, Version,
+  Conversation, Dataset, DatasetRows, DiffResult, Doc, DocPage, EditorSession, FilesConfig, Models, PortalStatus,
+  Processed, Processing, Rewrite, Session, StreamEvent, Task, UploadSession, ValidationReport, Version,
 } from "./types";
 
 const TIMEOUT_MS = 30000;
@@ -66,7 +65,17 @@ export const api = {
   login: (username: string, password: string) => post<Session>("/api/v2/session/login", { username, password }),
   logout: () => post<{ logged_out: boolean }>("/api/v2/session/logout"),
   password: (current_password: string, new_password: string) => post("/api/v2/session/password", { current_password, new_password }),
-  filesConfig: () => get<{ max_document_bytes: number; ingestion_allowed: boolean }>("/api/v2/files/config"),
+  filesConfig: () => get<FilesConfig>("/api/v2/files/config"),
+  processed: (id: string, v: number) => get<Processed>(`/api/v2/content/documents/${id}/versions/${v}`),
+  datasets: (id: string, v: number) => get<{ items: Dataset[] }>(`/api/v2/content/documents/${id}/versions/${v}/datasets`),
+  datasetRows: (id: string, v: number, idx: number, start: number, limit = 50) =>
+    get<DatasetRows>(`/api/v2/content/documents/${id}/versions/${v}/datasets/${idx}/rows?start=${start}&limit=${limit}`),
+  cancelProcessing: async (id: string, v: number) => {
+    const done = await Promise.allSettled([post(`/api/v2/content/jobs/${id}/${v}/cancel`), post(`/api/v2/search/jobs/${id}/${v}/cancel`)]);
+    if (done.every((r) => r.status === "rejected")) throw (done[0] as PromiseRejectedResult).reason;
+  },
+  retryProcessing: (id: string, v: number) => post(`/api/v2/content/jobs/${id}/${v}/retry`),
+  reindex: (id: string) => post(`/api/v2/search/documents/${id}/reindex`),
   documents: (cursor?: string | null) => get<DocPage>(`/api/v2/files/documents?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
   document: (id: string) => get<Doc>(`/api/v2/files/documents/${id}`),
   versions: (id: string) => get<{ items: Version[] }>(`/api/v2/files/documents/${id}/versions`),
@@ -126,35 +135,104 @@ export async function ask(conversationId: string, content: string, task: Task, d
   if (buffer.trim()) onEvent(JSON.parse(buffer) as StreamEvent);
 }
 
-/** Upload a PDF (new document, or new version of `documentId`) with upload progress. */
-export function uploadPdf(file: File, opts: { title?: string; documentId?: string; description?: string; external?: boolean },
-                          onProgress: (fraction: number) => void): { promise: Promise<Doc>; abort: () => void } {
-  const xhr = new XMLHttpRequest();
-  const promise = new Promise<Doc>((resolve, reject) => {
-    const url = opts.documentId ? `/api/v2/files/documents/${opts.documentId}/versions` : "/api/v2/files/documents";
-    xhr.open("POST", url);
-    xhr.setRequestHeader("Content-Type", "application/pdf");
+export interface UploadOptions { title?: string; documentId?: string; description?: string; external?: boolean; sessionId?: string | null }
+export interface UploadHandle { promise: Promise<Doc>; abort: () => void }
+const RETRIES = 5;
+
+function aborted(): ApiError { return new ApiError(t("upload.cancelled"), 0, "aborted"); }
+
+/** Transient failures are retried from the position the server confirms; anything else is final. */
+function transient(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 0 && e.code !== "aborted" || e.status >= 500 && e.status !== 507
+    || e.code === "offset_mismatch" || e.code === "upload_busy");
+}
+
+function putBlock(sessionId: string, offset: number, block: Blob, onSent: (bytes: number) => void,
+                  register: (xhr: XMLHttpRequest) => void): Promise<UploadSession> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    register(xhr);
+    xhr.open("PUT", `/api/v2/files/uploads/${sessionId}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("Upload-Offset", String(offset));
     xhr.setRequestHeader("X-CDIP-Request", "1");
     xhr.setRequestHeader("X-Correlation-ID", correlationId());
-    if (opts.documentId) {
-      xhr.setRequestHeader("X-CDIP-Version-Metadata", b64urlJson({
-        original_filename: file.name.slice(0, 255), change_description: (opts.description ?? "").slice(0, 500),
-        validation: opts.external ? { source: "external", passed: null, note: "Versión editada fuera de la plataforma" } : {},
-      }));
-    } else {
-      xhr.setRequestHeader("X-CDIP-Metadata", b64urlJson({ title: (opts.title || file.name).slice(0, 300), original_filename: file.name.slice(0, 255) }));
-    }
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.upload.onprogress = (e) => onSent(e.loaded);
     xhr.onload = () => {
-      let body: { error?: { message?: string; code?: string } } & Doc;
+      let body: { error?: { message?: string; code?: string } } & UploadSession;
       try { body = JSON.parse(xhr.responseText); } catch { body = {} as typeof body; }
-      if (xhr.status === 201) { onProgress(1); resolve(body); return; }
+      if (xhr.status === 200) { resolve(body); return; }
       if (xhr.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
       reject(new ApiError(body?.error?.message ?? t("error.http", { status: xhr.status }), xhr.status, body?.error?.code ?? "http_error"));
     };
     xhr.onerror = () => reject(new ApiError(t("error.network"), 0, "network"));
-    xhr.onabort = () => reject(new ApiError(t("upload.cancelled"), 0, "aborted"));
-    xhr.send(file);
+    xhr.onabort = () => reject(aborted());
+    xhr.send(block);
   });
-  return { promise, abort: () => xhr.abort() };
+}
+
+/** Resumable upload of any accepted file (new document, or new version of `documentId`): blocks sent in order, with
+ *  real progress, automatic resumption after transient failures and cancellation. `onSession` gives the session id so
+ *  a failed upload can be resumed later without sending again what the server already has. */
+export function uploadFile(file: File, opts: UploadOptions, onProgress: (fraction: number) => void,
+                           onSession?: (id: string) => void,
+                           wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): UploadHandle {
+  let cancelled = false;
+  let current: XMLHttpRequest | null = null;
+  let session: UploadSession | null = null;
+  const check = () => { if (cancelled) throw aborted(); };
+
+  const open = async (): Promise<UploadSession> => {
+    if (opts.sessionId) {
+      const found = await get<UploadSession>(`/api/v2/files/uploads/${opts.sessionId}`).catch(() => null);
+      if (found && found.state === "open" && found.size_bytes === file.size) return found;
+    }
+    const name = file.name.slice(0, 255);
+    return post<UploadSession>("/api/v2/files/uploads", {
+      filename: name, size_bytes: file.size,
+      ...(opts.documentId
+        ? { document_id: opts.documentId, change_description: (opts.description ?? "").slice(0, 500),
+            validation: opts.external ? { source: "external", passed: null, note: "Versión editada fuera de la plataforma" } : {} }
+        : { title: (opts.title || name).slice(0, 300) }),
+    });
+  };
+
+  const run = async (): Promise<Doc> => {
+    const s = await open();
+    session = s;
+    onSession?.(s.id);
+    let failures = 0;
+    let offset = s.received_bytes;
+    for (;;) {
+      check();
+      try {
+        while (offset < file.size) {
+          const block = file.slice(offset, offset + s.chunk_bytes);
+          const state = await putBlock(s.id, offset, block, (sent) => onProgress((offset + sent) / file.size), (x) => { current = x; });
+          offset = state.received_bytes;
+          failures = 0;
+          onProgress(offset / file.size);
+          check();
+        }
+        return await post<Doc>(`/api/v2/files/uploads/${s.id}/complete`, {}, 3600000);
+      } catch (e) {
+        check();
+        if (!transient(e) || ++failures > RETRIES) throw e;
+        await wait(Math.min(16000, 500 * 2 ** failures));
+        const state = await get<UploadSession>(`/api/v2/files/uploads/${s.id}`).catch(() => null);
+        if (state?.state === "completed" && state.result_document_id) return get<Doc>(`/api/v2/files/documents/${state.result_document_id}`);
+        if (state) offset = state.received_bytes;
+      }
+    }
+  };
+
+  const promise = run().catch((e) => { throw cancelled ? aborted() : e; });
+  return {
+    promise,
+    abort: () => {
+      cancelled = true;
+      current?.abort();
+      if (session) void request("DELETE", `/api/v2/files/uploads/${session.id}`).catch(() => undefined);
+    },
+  };
 }

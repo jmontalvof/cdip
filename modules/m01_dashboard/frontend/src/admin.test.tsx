@@ -1,4 +1,5 @@
 // Administration panel (CR-0007, phase H): admin login, 9-entry menu, routes and honest "not available" states.
+import { toForm, toSettings } from "./components/FileSettings";
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { ADMIN_MENU, AdminLogin, AdminMenu, MonitoringView, StorageView, bytes, duration } from "./components/Admin";
@@ -36,5 +37,20 @@ describe("administration", () => {
   it("formats sizes and durations", () => {
     expect(bytes(1536)).toBe("1,5 KB");
     expect(duration(3700)).toBe("1 h 1 min");
+  });
+});
+
+describe("file settings (CR-0009)", () => {
+  const current = { max_file_bytes: null, storage_quota_bytes: 21474836480, user_quota_bytes: null, min_free_bytes: 1000000,
+    upload_chunk_bytes: 8388608, upload_session_ttl_h: 24, max_parallel_uploads: 4, enabled_formats: ["pdf"],
+    zip_max_ratio: 200, zip_max_entries: 100000 };
+  it("keeps untouched values exact, treats empty as no limit and rejects invalid numbers", () => {
+    const form = toForm(current);
+    expect(form.max_file_bytes).toBe("");
+    expect(toSettings(current, form, ["pdf"])).toEqual(current);
+    expect(toSettings(current, { ...form, max_file_bytes: "500" }, ["pdf", "csv"]))
+      .toEqual({ ...current, max_file_bytes: 524288000, enabled_formats: ["pdf", "csv"] });
+    expect(toSettings(current, { ...form, storage_quota_bytes: "" }, ["pdf"])).toBeNull();
+    expect(toSettings(current, { ...form, zip_max_ratio: "mucho" }, ["pdf"])).toBeNull();
   });
 });

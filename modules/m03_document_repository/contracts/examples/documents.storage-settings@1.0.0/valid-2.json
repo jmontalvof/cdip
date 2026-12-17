@@ -1,0 +1,88 @@
+{
+  "max_file_bytes": 5368709120,
+  "storage_quota_bytes": 21474836480,
+  "user_quota_bytes": null,
+  "min_free_bytes": 10737418240,
+  "upload_chunk_bytes": 8388608,
+  "upload_session_ttl_h": 24,
+  "max_parallel_uploads": 4,
+  "enabled_formats": [
+    "pdf",
+    "xlsx",
+    "xls",
+    "docx",
+    "pptx",
+    "csv",
+    "txt",
+    "md",
+    "json",
+    "xml"
+  ],
+  "zip_max_ratio": 200,
+  "zip_max_entries": 100000,
+  "revision": 3,
+  "updated_by": "user:3f2b1c4d-1111-4222-8333-944455556666",
+  "updated_at": "2026-12-17T10:00:00Z",
+  "formats": [
+    {
+      "format": "pdf",
+      "media_type": "application/pdf",
+      "label": "PDF",
+      "enabled": true
+    },
+    {
+      "format": "xlsx",
+      "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "label": "XLSX",
+      "enabled": true
+    },
+    {
+      "format": "xls",
+      "media_type": "application/vnd.ms-excel",
+      "label": "XLS",
+      "enabled": true
+    },
+    {
+      "format": "docx",
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "label": "DOCX",
+      "enabled": true
+    },
+    {
+      "format": "pptx",
+      "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "label": "PPTX",
+      "enabled": true
+    },
+    {
+      "format": "csv",
+      "media_type": "text/csv",
+      "label": "CSV",
+      "enabled": true
+    },
+    {
+      "format": "txt",
+      "media_type": "text/plain",
+      "label": "TXT",
+      "enabled": true
+    },
+    {
+      "format": "md",
+      "media_type": "text/markdown",
+      "label": "MD",
+      "enabled": true
+    },
+    {
+      "format": "json",
+      "media_type": "application/json",
+      "label": "JSON",
+      "enabled": true
+    },
+    {
+      "format": "xml",
+      "media_type": "application/xml",
+      "label": "XML",
+      "enabled": true
+    }
+  ]
+}

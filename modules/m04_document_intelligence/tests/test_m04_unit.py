@@ -26,7 +26,8 @@ from cdip_docintel import __main__ as entrypoint
 from cdip_docintel import core_client, iam_client, m03_client
 from cdip_docintel.app import create_app
 from cdip_docintel.config import ConfigError, DocintelSettings
-from cdip_docintel.extract_worker import chunk_page, split_long
+from cdip_docintel.extractors.common import split_long
+from cdip_docintel.extractors.pdf import chunk_page
 from cdip_docintel.iam_client import Introspector
 from cdip_docintel.m03_client import IntegrityMismatch, RepositoryClient, RepositoryRejected, RepositoryUnavailable
 from cdip_docintel.service import job_dict
@@ -67,7 +68,23 @@ def run_worker(tmp_path: Path, data: bytes, *extra: str) -> tuple[dict, str]:
                         *extra], capture_output=True, text=True, timeout=300, env={"PYTHONPATH": BACKEND, "PATH": "/usr/bin:/bin"})
     assert r.returncode == 0, r.stderr
     assert hashlib.sha256(pdf.read_bytes()).hexdigest() == before  # the original is never modified
-    return json.loads(out.read_text()), r.stdout
+    return assemble(out), r.stdout
+
+
+def assemble(out: Path) -> dict:
+    """The NDJSON records of the worker, grouped by kind (CR-0009: output is streamed, not one JSON document)."""
+    result = {"pages": [], "tables": [], "images": [], "chunks": [], "outline": []}
+    plural = {"unit": "pages", "table": "tables", "image": "images", "chunk": "chunks", "outline": "outline"}
+    for line in out.read_text().splitlines():
+        record = json.loads(line)
+        kind = record.pop("t")
+        if kind == "end":
+            if not record["ok"]:
+                return record
+            result.update(record)
+        else:
+            result[plural[kind]].append(record)
+    return result
 
 
 # ------------------------------------------------------------------ configuration and API (fail-closed)
@@ -265,7 +282,7 @@ def test_contracts_and_examples():
     assert sorted(schemas) == ["docintel.chunk", "docintel.event", "docintel.job", "docintel.stats"]
     manifest_provides = {f"{c['name']}@{c['version']}" for c in __import__("yaml").safe_load(
         (MODULE_DIR / "module.yaml").read_text())["contracts"]["provides"]}
-    assert manifest_provides == {f"{n}@1.0.0" for n in schemas}
+    assert {f"{n}@1.0.0" for n in schemas} <= manifest_provides  # v1.1 contracts: test_m04_multiformat.py
     for name, sc in schemas.items():
         Draft202012Validator.check_schema(sc)
         examples = sorted(glob.glob(str(MODULE_DIR / f"contracts/examples/{name}/*.json")))

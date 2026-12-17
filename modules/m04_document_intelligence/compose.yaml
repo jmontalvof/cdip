@@ -7,7 +7,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m04_document_intelligence/Dockerfile
-    image: cdip-m04:0.1.0
+    image: cdip-m04:0.2.0
     container_name: cdip-m04
     hostname: cdip-m04
     environment:
@@ -36,7 +36,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m
-      - /var/lib/cdip-m04/work:size=384m,uid=10001,gid=10001,mode=0700
+    volumes:
+      # CR-0009: working copies and Parquet datasets on disk (large files do not fit in memory)
+      - cdip-m04-data:/var/lib/cdip-m04
     cap_drop:
       - ALL
     security_opt:
@@ -53,6 +55,10 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  cdip-m04-data:
+    name: cdip-m04-data
 
 networks:
   cdip-net:

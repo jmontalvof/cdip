@@ -1,6 +1,6 @@
 // Pure, unit-tested portal logic: routing, menu, themes, formatting and conversions. No DOM, no network.
 import { t, type UiKey } from "./i18n";
-import type { Citation, Feature, FeatureKey, PortalStatus, Processing } from "./types";
+import type { Citation, Feature, FeatureKey, FileFormat, Locator, PortalStatus, Processing } from "./types";
 
 // ---------------------------------------------------------------- routes (Spanish slugs)
 export type View = "chat" | "historial" | "documentos" | "cargar" | "visor" | "editor" | "versiones" | "comparar" |
@@ -38,13 +38,41 @@ export function routeHash(view: View, id?: string | null, params?: Record<string
 }
 
 /** Citation links produced by the assistant (/documentos/{id}?version=v&pagina=p) open the page in the viewer. */
-export function citationHash(c: Pick<Citation, "document_id" | "version" | "page" | "bbox" | "href">): string {
+export function citationHash(c: Pick<Citation, "document_id" | "version" | "page" | "bbox" | "href" | "locator">): string {
   let id = c.document_id, version: number | string = c.version, page: number | string = c.page;
   const m = c.href ? /^\/documentos\/([0-9a-fA-F-]{36})\?version=(\d+)&pagina=(\d+)$/.exec(c.href) : null;
   if (m) [id, version, page] = [m[1], m[2], m[3]];
   if (!ID.test(id)) return routeHash("documentos");
   const b = c.bbox && c.bbox.length === 4 && c.bbox.every((n) => Number.isFinite(n)) ? c.bbox.map((n) => Math.round(n * 10) / 10).join(",") : undefined;
-  return routeHash("visor", id, { v: version, p: page, b });
+  // cited rows of a sheet, so the viewer can open the range itself
+  const rows = c.locator?.range ? /^[A-Z]+(\d+):[A-Z]+(\d+)$/.exec(c.locator.range) : null;
+  return routeHash("visor", id, { v: version, p: page, b, l: c.locator ? locatorText(c.locator, Number(page)) : undefined,
+                                  r: rows ? rows[1] : undefined });
+}
+
+/** Where a fragment is, in the words of its format: «hoja Ventas, rango C2:C5», «diapositiva 3», «pág. 2»… */
+export function locatorText(l: Locator | undefined, page: number): string {
+  if (!l) return t("viewer.pageN", { p: page });
+  switch (l.kind) {
+    case "sheet": return t("locator.sheet", { sheet: l.sheet ?? "", range: l.range ?? "—" });
+    case "records": return t("locator.records", { range: l.range ?? "—" });
+    case "slide": return t("locator.slide", { n: l.slide ?? page });
+    case "paragraphs": return t("locator.paragraphs", { a: l.paragraph_start ?? 1, b: l.paragraph_end ?? 1 });
+    case "lines": return t("locator.lines", { a: l.line_start ?? 1, b: l.line_end ?? 1 });
+    default: return t("locator.path", { path: l.path ?? "" });
+  }
+}
+
+export const PDF_MEDIA = "application/pdf";
+export const isPdf = (d: { current: { media_type?: string } | null }): boolean => (d.current?.media_type ?? PDF_MEDIA) === PDF_MEDIA;
+
+// ---------------------------------------------------------------- accepted files (the list comes from the server)
+const EXTENSIONS: Record<string, string[]> = { md: ["md", "markdown"] };
+export const extensionsOf = (f: FileFormat): string[] => EXTENSIONS[f.format] ?? [f.format];
+export const acceptList = (formats: FileFormat[]): string => formats.flatMap(extensionsOf).map((e) => `.${e}`).join(",");
+export function formatOfName(name: string, formats: FileFormat[]): FileFormat | null {
+  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  return formats.find((f) => extensionsOf(f).includes(ext)) ?? null;
 }
 
 /** Deep links typed or shared as /documentos/{id}?version=v&pagina=p are converted to the viewer route. */
@@ -110,6 +138,7 @@ export function processingLabel(p: Processing | null | undefined): { key: UiKey;
   if (!p) return { key: "processing.unknown", tone: "unknown" };
   if (p.status === "ready") return { key: "processing.ready", tone: "ok" };
   if (p.status === "error") return { key: "processing.error", tone: "error" };
+  if (p.status === "cancelled") return { key: "processing.cancelled", tone: "unknown" };
   if (p.status === "indexing") return { key: "processing.indexing", tone: "busy" };
   return { key: "processing.processing", tone: "busy" };
 }
@@ -163,7 +192,7 @@ export function reportMarkdown(title: string, content: string, citations: Citati
   const lines = [`# ${title}`, "", `_${t("reports.generated", { date: generatedAt.toLocaleString("es-ES", { hour12: false }) })}_`, "", content.trim(), ""];
   if (citations.length) {
     lines.push(`## ${t("reports.sources")}`, "");
-    for (const c of citations) lines.push(`${c.n}. ${c.title} — ${t("viewer.versionN", { v: c.version })}, ${t("viewer.pageN", { p: c.page })}`);
+    for (const c of citations) lines.push(`${c.n}. ${c.title} — ${t("viewer.versionN", { v: c.version })}, ${locatorText(c.locator, c.page)}`);
   }
   return lines.join("\n") + "\n";
 }

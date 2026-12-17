@@ -14,6 +14,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
+from referencing import Registry, Resource
 
 from cdip_rag import guardrails as G
 from cdip_rag.app import create_app
@@ -185,7 +186,18 @@ def test_contracts_examples_and_manifest():
                for p in glob.glob(str(MODULE_DIR / "contracts/rag/v1/*.schema.json"))}
     assert sorted(schemas) == ["rag.conversation", "rag.diff", "rag.llm-config", "rag.llm-test", "rag.message", "rag.stats", "rag.stream-event"]
     provides = {f"{c['name']}@{c['version']}" for c in yaml.safe_load((MODULE_DIR / "module.yaml").read_text())["contracts"]["provides"]}
-    assert provides == {f"{n}@1.0.0" for n in schemas}
+    assert {f"{n}@1.0.0" for n in schemas} <= provides
+    v11 = [json.loads(Path(p).read_text()) for p in glob.glob(str(MODULE_DIR / "contracts/rag/v1.1/*.schema.json"))]
+    registry = Registry().with_resources([(x["$id"], Resource.from_contents(x)) for x in [*schemas.values(), *v11]])
+    assert {x["x-cdip-contract"]["name"] for x in v11} == {"rag.message", "rag.conversation", "rag.stream-event"}
+    for sc in v11:  # CR-0009: citations with locators
+        meta = sc["x-cdip-contract"]
+        assert f"{meta['name']}@1.1.0" in provides
+        Draft202012Validator.check_schema(sc)
+        for p in glob.glob(str(MODULE_DIR / f"contracts/examples/{meta['name']}@1.1.0/*.json")):
+            ok = not list(Draft202012Validator(sc, registry=registry, format_checker=FormatChecker()).iter_errors(
+                json.loads(Path(p).read_text())))
+            assert ok == Path(p).name.startswith("valid"), p
     for name, sc in schemas.items():
         Draft202012Validator.check_schema(sc)
         examples = sorted(glob.glob(str(MODULE_DIR / f"contracts/examples/{name}/*.json")))

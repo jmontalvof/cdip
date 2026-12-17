@@ -124,3 +124,14 @@ export interface LlmCandidate {
   provider: LlmProviderId; endpoint?: string; fast_model: string; precise_model: string; temperature: number; max_tokens: number;
   timeout_s: number; extra: Record<string, string>; credentials: Record<string, string>;
 }
+
+// ---- «Archivos y cargas» (contract documents.storage-settings@1.0.0)
+export interface StorageSettingsInput {
+  max_file_bytes: number | null; storage_quota_bytes: number; user_quota_bytes: number | null; min_free_bytes: number;
+  upload_chunk_bytes: number; upload_session_ttl_h: number; max_parallel_uploads: number; enabled_formats: string[];
+  zip_max_ratio: number; zip_max_entries: number;
+}
+export interface StorageSettings extends StorageSettingsInput {
+  revision: number; updated_by: string | null; updated_at: string | null;
+  formats: { format: string; media_type: string; label: string; enabled: boolean }[];
+}

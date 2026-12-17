@@ -69,7 +69,7 @@ def test_networks_are_cdip_only(project):
 
 
 def test_volumes_are_cdip_owned_and_not_external(project):
-    assert sorted(v["name"] for v in project.get("volumes", {}).values()) == ["cdip-m03-blobs", "cdip-m03-db-data", "cdip-ollama-models", "cdip-pg-data"]
+    assert sorted(v["name"] for v in project.get("volumes", {}).values()) == ["cdip-m03-blobs", "cdip-m03-db-data", "cdip-m04-data", "cdip-ollama-models", "cdip-pg-data"]
     for vol in project["volumes"].values():
         assert_owned_resource_name(vol["name"])
         assert not vol.get("external")
@@ -105,7 +105,7 @@ def test_m03_is_isolated_and_writes_are_not_configurable(project):
     assert app["environment"]["CDIP_M03_IAM_URL"] == "http://cdip-m14:8000"  # CR-0007: identity from M14
     assert {k: app["environment"][k] for k in ("CDIP_M03_MAX_DOCUMENT_BYTES", "CDIP_M03_STORAGE_QUOTA_BYTES",
                                                  "CDIP_M03_RETENTION_DAYS")} == {
-        "CDIP_M03_MAX_DOCUMENT_BYTES": "104857600", "CDIP_M03_STORAGE_QUOTA_BYTES": "21474836480",
+        "CDIP_M03_MAX_DOCUMENT_BYTES": "0", "CDIP_M03_STORAGE_QUOTA_BYTES": "21474836480",  # CR-0009: no fixed file size
         "CDIP_M03_RETENTION_DAYS": "30"}
     assert db["user"] == "70:70" and "PASSWORD" not in "".join(k for k in db["environment"] if not k.endswith("_FILE"))
     for svc in (project["services"]["cdip-m01"], project["services"]["cdip-m02"]):

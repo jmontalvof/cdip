@@ -193,3 +193,8 @@ Coste: 5 peticiones de lectura a M00 más una de historial por módulo registrad
 keep-alive por defecto. Mitigación sin tocar M00: cada módulo debe configurar `timeout_keep_alive` > 5 s (regla para
 M02–M16). La corrección en origen (el cliente de M00) requeriría una CR.
 
+
+## CR-0009 — Multiformato y archivos masivos
+
+**0.4.0.** «Almacenamiento» incluye «Archivos y cargas»: lee y guarda los ajustes de M03 con el token del administrador
+(`GET/PUT /api/v2/admin/storage` → `documents.storage-settings@1.0.0`). M03 autoriza y audita.

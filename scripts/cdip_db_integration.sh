@@ -35,7 +35,7 @@ for _ in $(seq 1 90); do
   docker logs "cdip-it-pg-$NUM" 2>&1 | grep -q "init process complete" && docker exec "cdip-it-pg-$NUM" pg_isready -q -h 127.0.0.1 && break
   sleep 1
 done
-IMG="cdip-${NUM}:0.1.0"
+IMG="cdip-it-${NUM}:local"  # never retag a deployed image
 docker build -q -t "$IMG" -f "modules/$MOD/Dockerfile" . >/dev/null
 # test-only packages: the module's requirements-dev.txt (without -r lines/comments), else pytest + jsonschema
 DEV="pytest==8.4.2 jsonschema==4.26.0"
@@ -56,4 +56,6 @@ docker create --rm --name "cdip-it-runner-$NUM" --network "cdip-it-net-$NUM" --m
   --junitxml=/out/junit.xml "$@" >/dev/null
 [[ -n "$EXTRA" ]] && docker network connect "$EXTRA" "cdip-it-runner-$NUM"
 docker start -a "cdip-it-runner-$NUM" 2>&1 | tee "$OUT/pytest.log" | tail -25
-grep -qE "[0-9]+ passed" "$OUT/pytest.log" && ! grep -qE "[0-9]+ (failed|error)" "$OUT/pytest.log"
+# only pytest's summary line decides: job ids in application logs may look like «7683 failed»
+summary=$(grep -E "[0-9]+ passed|[0-9]+ (failed|errors?) in " "$OUT/pytest.log" | tail -1)
+echo "$summary" | grep -qE "[0-9]+ passed" && ! echo "$summary" | grep -qE "[0-9]+ (failed|errors?)"

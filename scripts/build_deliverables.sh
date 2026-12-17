@@ -29,6 +29,7 @@ libs = [("Python", "3.12.8", "PSF"), ("FastAPI", "0.165.0", "MIT"), ("PostgreSQL
         ("Ollama", "0.9.6", "MIT"), ("qwen2.5 7B / 1.5B", "—", "Apache-2.0"), ("bge-m3", "—", "MIT"), ("React", "19.3.1", "MIT"),
         ("Vite", "8.4.1", "MIT"), ("PDF.js (pdfjs-dist)", "6.5.438", "Apache-2.0"), ("pikepdf", "10.18.3", "MPL-2.0"), ("QPDF", "12.4.2", "Apache-2.0"),
         ("pypdfium2 / PDFium", "5.15.2", "Apache-2.0 / BSD-3-Clause"), ("Pillow", "13.0.0", "MIT-CMU"), ("Tesseract OCR", "5", "Apache-2.0"),
+        ("openpyxl", "3.1.5", "MIT"), ("python-calamine", "0.10.0", "MIT"), ("DuckDB", "2.0.1", "MIT"), ("defusedxml", "0.7.1", "PSF"),
         ("Playwright (pruebas)", "1.65", "Apache-2.0"), ("reportlab (pruebas/informes)", "4.4.4", "BSD-3-Clause")]
 inv = {"generated_at": sh("date", "-u", "+%Y-%m-%dT%H:%M:%SZ"), "git": {"branch": sh("git", "rev-parse", "--abbrev-ref", "HEAD"), "commit": sh("git", "rev-parse", "--short", "HEAD")},
        "containers": containers, "modules": modules, "libraries": libs,

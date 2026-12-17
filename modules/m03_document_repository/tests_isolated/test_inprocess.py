@@ -82,11 +82,12 @@ def fresh_settings(blob_root: Path, **kw) -> DocumentsSettings:
 
 
 class Served:
-    def __init__(self, settings: DocumentsSettings):
-        self.app = create_app(settings, ingestion_allowed=True, subject_header=SUBJECT_HEADER)
+    def __init__(self, settings: DocumentsSettings, app=None):
+        self.app = app or create_app(settings, ingestion_allowed=True, subject_header=SUBJECT_HEADER)
         self.server = uvicorn.Server(uvicorn.Config(self.app, host="127.0.0.1", port=settings.port, log_level="error",
                                                     lifespan="on", timeout_keep_alive=75))
-        self.thread = threading.Thread(target=self.server.run, daemon=True)
+        self.loop = asyncio.new_event_loop()  # exposed so a test can run repository coroutines on the server loop
+        self.thread = threading.Thread(target=self.loop.run_until_complete, args=(self.server.serve(),), daemon=True)
         self.url = f"http://127.0.0.1:{settings.port}"
 
     def __enter__(self):

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
 from . import guardrails as G
+from . import tables
 from .clients import LLM, ModuleClient, UpstreamDenied, UpstreamNotFound, UpstreamUnavailable
 from .config import RagSettings
 from .db import Database
@@ -26,6 +27,10 @@ UNAVAILABLE_ES = {"vectors": "El motor de búsqueda no está disponible en este 
                   "repository": "El repositorio documental no está disponible en este momento.",
                   "llm": "El modelo de lenguaje local no está disponible en este momento. Inténtalo de nuevo en unos minutos."}
 MULTI_DOC_TASKS = ("summary", "report", "compare")
+CALCULATION_TASKS = ("answer", "extract")
+FETCH_ALL = 400           # fragments of a document read at once; larger documents are sampled evenly
+SLICES, SLICE = 40, 10
+MAX_DIFF_CHARS = 5_000_000
 
 
 class NotFound(Exception):
@@ -178,14 +183,14 @@ class RagService:
                 if not st.get("active_version"):
                     raise BadRequest("document_not_ready")
                 try:
-                    chunks = (await self.m04.request("GET", f"/api/v1/documents/{d}/versions/{st['active_version']}/chunks", token))["items"]
+                    chunks, total = await self._chunks(token, d, st["active_version"])
                 except (UpstreamNotFound, UpstreamDenied):
                     raise BadRequest("document_not_ready")
                 picked, truncated = spread(chunks, per_doc)
-                if truncated:
-                    notes.append(f"se han usado {len(picked)} de {len(chunks)} fragmentos repartidos por todo el documento")
+                if truncated or total > len(chunks):
+                    notes.append(f"se han usado {len(picked)} de {total} fragmentos repartidos por todo el documento")
                 sources += [{"document_id": d, "version": c["version"], "page": c["page"], "chunk_id": c["id"], "text": c["text"],
-                             "bbox": c["bbox"], "section": c.get("section")} for c in picked]
+                             "bbox": c["bbox"], "section": c.get("section"), "locator": c.get("locator")} for c in picked]
             note = ("Documento extenso: " + "; ".join(notes) + ".") if notes else ""
             return sources, note
         body = {"query": question, "mode": "hybrid", "limit": s.top_k}
@@ -198,9 +203,61 @@ class RagService:
             if used + len(i["text"]) > s.context_chars and out:
                 break
             out.append({"document_id": i["document_id"], "version": i["version"], "page": i["page"], "chunk_id": i["chunk_id"],
-                        "text": i["text"], "bbox": i["bbox"], "section": i["section"]})
+                        "text": i["text"], "bbox": i["bbox"], "section": i["section"], "locator": i.get("locator")})
             used += len(i["text"])
         return out, ""
+
+    async def _chunks(self, token: str, document: str, version: int) -> tuple[list[dict], int]:
+        """Fragments of a version in order: all of them, or evenly spaced slices of a very large document."""
+        path = f"/api/v1/documents/{document}/versions/{version}/chunks"
+        first = await self.m04.request("GET", path, token, params={"offset": 0, "limit": FETCH_ALL})
+        items, total = first["items"], first.get("total", len(first["items"]))
+        if total <= len(items):
+            return items, total
+        step = total // SLICES
+        items = []
+        for i in range(SLICES):
+            items += (await self.m04.request("GET", path, token, params={"offset": i * step, "limit": SLICE}))["items"]
+        return items, total
+
+    # ================================================================ calculations over structured data (ADR-027)
+    async def _datasets(self, token: str, question: str, document_ids: list[str]) -> list[dict]:
+        """Datasets of the selected documents (or of the tabular documents the question finds)."""
+        ids = list(document_ids)
+        if not ids:
+            res = await self.m05.request("POST", "/api/v1/search", token,
+                                         json={"query": question, "mode": "hybrid", "limit": self.s.top_k})
+            ids = list(dict.fromkeys(i["document_id"] for i in res["items"]
+                                     if (i.get("locator") or {}).get("kind") in ("sheet", "records")))
+        found: list[dict] = []
+        for d in ids[:20]:
+            try:
+                st = await self.m05.request("GET", f"/api/v1/documents/{d}", token)
+                if not st.get("active_version"):
+                    continue
+                items = (await self.m04.request("GET", f"/api/v1/documents/{d}/versions/{st['active_version']}/datasets",
+                                                token))["items"]
+            except (UpstreamNotFound, UpstreamDenied):
+                continue
+            found += items
+        titles = await self._titles(token, {x["document_id"] for x in found})
+        return [{**x, "title": titles[x["document_id"]]} for x in found]
+
+    async def _calculate(self, token: str, question: str, document_ids: list[str]) -> tuple[str, list[dict]] | None:
+        """(answer, citations) when the question asks for a calculation over structured data; otherwise None."""
+        datasets = await self._datasets(token, question, document_ids)
+        if not datasets:
+            return None
+
+        async def run(ds: dict, spec: dict) -> dict:
+            return await self.m04.request("POST", f"/api/v1/documents/{ds['document_id']}/versions/{ds['version']}/query",
+                                          token, json={"dataset": ds["idx"], **spec})
+        try:
+            chosen = tables.choose_dataset(tables.plain(question), datasets)
+            result = await run(chosen, await tables.plan(question, chosen, run))
+        except tables.Ambiguous as exc:
+            return str(exc), []
+        return tables.answer(result, chosen), [tables.citation(result, chosen)]
 
     # ================================================================ ask (streaming)
     async def ask(self, owner: str, token: str, cid: uuid.UUID, content: str, task: str, document_ids: list[str],
@@ -233,6 +290,12 @@ class RagService:
 
         yield {"type": "status", "stage": "Buscando en tus documentos…"}
         try:
+            if task in CALCULATION_TASKS and tables.is_calculation(content):
+                calculated = await self._calculate(token, content, document_ids)
+                if calculated is not None:
+                    async for event in self._reply_calculation(owner, cid, task, document_ids, *calculated, started):
+                        yield event
+                    return
             raw, note = await self._retrieve(token, task, content, document_ids)
         except UpstreamUnavailable as exc:
             self.counters["errors"] += 1
@@ -258,7 +321,8 @@ class RagService:
                 await self._guard_event(owner, "context", "embedded_instructions", "flagged")
             sources.append({**r, "n": n, "text": text, "title": titles[r["document_id"]], "suspicious": suspicious})
         public = [{"n": x["n"], "document_id": x["document_id"], "title": x["title"], "version": x["version"], "page": x["page"],
-                   "excerpt": x["text"][:280], "suspicious": x["suspicious"]} for x in sources]
+                   "excerpt": x["text"][:280], "suspicious": x["suspicious"],
+                   **({"locator": x["locator"]} if x.get("locator") else {})} for x in sources]
         yield {"type": "sources", "sources": public}
 
         history = [{"role": m["role"], "content": m["content"]} for m in conv["messages"] if m["status"] == "ok"][-2 * s.history_turns:]
@@ -310,6 +374,7 @@ class RagService:
             citations = [{"n": n, "document_id": by_n[n]["document_id"], "title": by_n[n]["title"], "version": by_n[n]["version"],
                           "page": by_n[n]["page"], "chunk_id": by_n[n]["chunk_id"], "bbox": by_n[n]["bbox"],
                           "excerpt": by_n[n]["text"][:280],
+                          **({"locator": by_n[n]["locator"]} if by_n[n].get("locator") else {}),
                           "href": f"/documentos/{by_n[n]['document_id']}?version={by_n[n]['version']}&pagina={by_n[n]['page']}"}
                          for n in used]
             if not citations:
@@ -323,10 +388,32 @@ class RagService:
         await self._log(task, model, status, len(sources), len(citations), latency, first_token)
         yield {"type": "done", "message": msg}
 
+    async def _reply_calculation(self, owner: str, cid, task: str, document_ids: list[str], text: str,
+                                 citations: list[dict], started: float) -> AsyncIterator[dict]:
+        """A calculated answer goes through the same output filter and history as a generated one (no model involved)."""
+        final, actions = G.filter_output(text)
+        for a in actions:
+            await self._guard_event(owner, "output", a, "blocked" if a == "leak" else "redacted")
+        status = "blocked" if "leak" in actions else "ok"
+        citations = [] if status == "blocked" else citations
+        if citations:
+            yield {"type": "sources", "sources": [{k: c[k] for k in ("n", "document_id", "title", "version", "page", "excerpt",
+                                                                       "locator")} | {"suspicious": False} for c in citations]}
+        yield {"type": "token", "text": final}
+        latency = int((time.monotonic() - started) * 1000)
+        msg = await self._save(cid, "assistant", task, final, [uuid.UUID(d) for d in document_ids], citations,
+                               bool(citations), status, None, latency)
+        self.counters["citations"] += len(citations)
+        await self._log(task, "calculo", status, len(citations), len(citations), latency, None)
+        yield {"type": "done", "message": msg}
+
     # ================================================================ deterministic comparison
     async def diff(self, token: str, a: dict, b: dict) -> dict:
         async def lines(ref):
             try:
+                info = await self.m04.request("GET", f"/api/v1/documents/{ref['document_id']}/versions/{ref['version']}", token)
+                if info.get("chars", 0) > MAX_DIFF_CHARS:
+                    raise BadRequest("document_too_large")
                 pages = (await self.m04.request("GET", f"/api/v1/documents/{ref['document_id']}/versions/{ref['version']}/pages", token))["items"]
             except (UpstreamNotFound, UpstreamDenied):
                 raise BadRequest("document_not_ready")

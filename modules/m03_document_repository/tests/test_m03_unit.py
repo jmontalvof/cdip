@@ -114,7 +114,10 @@ def test_invalid_ids_and_queries_never_reach_storage(tmp_path):
 # ================================================================ configuration (D1–D5)
 def test_approved_defaults_and_everything_configurable():
     s = DocumentsSettings()
-    assert (s.max_document_bytes, s.storage_quota_bytes, s.retention_days) == (100 * MiB, 20 * GiB, 30.0)
+    # CR-0009 (ADR-028): no fixed maximum per file (0); the quota, free space and resources bound uploads
+    assert (s.max_document_bytes, s.storage_quota_bytes, s.retention_days) == (0, 20 * GiB, 30.0)
+    big = DocumentsSettings.from_env({"CDIP_M03_MAX_DOCUMENT_BYTES": str(5 * GiB), "CDIP_M03_STORAGE_QUOTA_BYTES": str(10 * GiB)})
+    assert big.max_document_bytes == 5 * GiB  # the former 2 GiB ceiling no longer exists
     s2 = DocumentsSettings.from_env({"CDIP_M03_MAX_DOCUMENT_BYTES": str(5 * MiB), "CDIP_M03_STORAGE_QUOTA_BYTES": str(GiB),
                                      "CDIP_M03_RETENTION_DAYS": "7.5", "CDIP_M03_MIN_FREE_BYTES": "0"})
     assert (s2.max_document_bytes, s2.storage_quota_bytes, s2.retention_days, s2.min_free_bytes) == (5 * MiB, GiB, 7.5, 0)
@@ -379,11 +382,31 @@ def test_contracts_v1_1_and_examples():
     all_schemas = [json.loads(Path(p).read_text()) for p in glob.glob(str(CONTRACTS / "documents/v*/*.schema.json"))]
     registry = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for s in all_schemas])
     v11 = {s["x-cdip-contract"]["name"]: s for s in all_schemas if s["x-cdip-contract"]["version"] == "1.1.0"}
-    assert sorted(v11) == ["documents.document", "documents.document-version", "documents.lifecycle-event"]
+    assert sorted(v11) == ["documents.document", "documents.document-version", "documents.lifecycle-event", "documents.stats"]
     for name, schema in v11.items():
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema, registry=registry)
         examples = sorted(glob.glob(str(CONTRACTS / f"examples/{name}@1.1.0/*.json")))
+        assert any("valid-" in e for e in examples) and any("invalid-" in e for e in examples)
+        for path in examples:
+            errors = list(validator.iter_errors(json.loads(Path(path).read_text())))
+            assert (not errors) == Path(path).name.startswith("valid"), (path, [e.message for e in errors])
+
+
+def test_contracts_cr0009_and_examples():
+    """CR-0009: multiformat versions (1.2.0), stats without a fixed size limit (1.1.0), upload sessions and settings."""
+    all_schemas = [json.loads(Path(p).read_text()) for p in glob.glob(str(CONTRACTS / "documents/v*/*.schema.json"))]
+    registry = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for s in all_schemas])
+    wanted = {("documents.document", "1.2.0"), ("documents.document-version", "1.2.0"), ("documents.stats", "1.1.0"),
+              ("documents.upload-session", "1.0.0"), ("documents.storage-settings", "1.0.0")}
+    found = {(s["x-cdip-contract"]["name"], s["x-cdip-contract"]["version"]): s for s in all_schemas}
+    assert wanted <= set(found)
+    for name, version in wanted:
+        schema = found[(name, version)]
+        Draft202012Validator.check_schema(schema)
+        assert schema["additionalProperties"] is False and schema["x-cdip-contract"]["owner"] == "M03"
+        validator = Draft202012Validator(schema, registry=registry)
+        examples = sorted(glob.glob(str(CONTRACTS / f"examples/{name}@{version}/*.json")))
         assert any("valid-" in e for e in examples) and any("invalid-" in e for e in examples)
         for path in examples:
             errors = list(validator.iter_errors(json.loads(Path(path).read_text())))

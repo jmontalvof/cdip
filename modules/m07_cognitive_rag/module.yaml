@@ -4,7 +4,7 @@ manifest_version: 1
 id: M07
 slug: cognitive-rag
 name: Cognitive RAG
-version: 0.2.0
+version: 0.3.0
 description: >-
   Question answering, summaries, extraction, comparison, differences and reports over one or several of the user's
   documents with a local LLM (Ollama, qwen2.5), streaming, verifiable citations (document, version, page) and explicit
@@ -30,6 +30,9 @@ contracts:
     - {name: rag.stats, version: 1.0.0, path: contracts/rag/v1/stats.schema.json}
     - {name: rag.llm-config, version: 1.0.0, path: contracts/rag/v1/llm-config.schema.json}
     - {name: rag.llm-test, version: 1.0.0, path: contracts/rag/v1/llm-test.schema.json}
+    - {name: rag.message, version: 1.1.0, path: contracts/rag/v1.1/message.schema.json}
+    - {name: rag.conversation, version: 1.1.0, path: contracts/rag/v1.1/conversation.schema.json}
+    - {name: rag.stream-event, version: 1.1.0, path: contracts/rag/v1.1/stream-event.schema.json}
   consumes:
     - core.health-report@^1.0
     - core.module-manifest@^1.0

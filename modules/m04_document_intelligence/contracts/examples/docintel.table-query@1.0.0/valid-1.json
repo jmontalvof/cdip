@@ -1,0 +1,6 @@
+{
+  "dataset": 0,
+  "operation": "sum",
+  "column": 3,
+  "group_by": 2
+}

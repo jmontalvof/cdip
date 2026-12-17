@@ -1,0 +1,31 @@
+{
+  "id": "3f2e1d0c-4b5a-4c6d-8e7f-9a0b1c2d3e4f",
+  "conversation_id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+  "role": "assistant",
+  "task": "answer",
+  "content": "Los contratos se conservan quince años [1].",
+  "document_ids": [],
+  "citations": [
+    {
+      "n": 1,
+      "document_id": "01a242ef-8121-7c2b-8547-77e3269477ad",
+      "title": "Normativa",
+      "version": 2,
+      "page": 3,
+      "chunk_id": "7b1c0d4e-2f3a-5b6c-9d8e-0f1a2b3c4d5e",
+      "bbox": [
+        72,
+        90,
+        520,
+        180
+      ],
+      "excerpt": "Los contratos se conservan quince años.",
+      "href": "/documentos/01a242ef-8121-7c2b-8547-77e3269477ad?version=2&pagina=3"
+    }
+  ],
+  "grounded": true,
+  "status": "maybe",
+  "model": "qwen2.5:7b",
+  "latency_ms": 41000,
+  "created_at": "2026-12-04T10:00:00Z"
+}

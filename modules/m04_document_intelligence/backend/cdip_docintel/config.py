@@ -60,7 +60,7 @@ class DocintelSettings(BaseModel):
     job_concurrency: int = Field(default=1, ge=1, le=4)
     max_attempts: int = Field(default=3, ge=1, le=10)
     retry_backoff_s: float = Field(default=20.0, ge=0, le=3600)
-    max_pages: int = Field(default=2000, ge=1, le=20000)
+    max_pages: int = Field(default=0, ge=0)          # CR-0009: 0 = no fixed limit (bounded by time and memory)
     min_text_chars: int = Field(default=25, ge=0, le=1000)
     ocr_enabled: bool = True
     ocr_lang: str = Field(default="spa+eng", pattern=r"^[a-z]{3}(\+[a-z]{3})*$")
@@ -68,6 +68,11 @@ class DocintelSettings(BaseModel):
     ocr_page_timeout_s: float = Field(default=120.0, gt=0, le=1800)
     worker_memory_mib: int = Field(default=1536, ge=256, le=8192)
     worker_timeout_s: float = Field(default=3600.0, gt=0, le=86400)
+    worker_seconds_per_mib: float = Field(default=20.0, ge=0, le=600)   # extra time for large files (OCR is slow)
+    data_dir: Path = Path("/var/lib/cdip-m04/data")   # Parquet datasets (derived data, own volume)
+    min_free_bytes: int = Field(default=2 * 1024 * 1024 * 1024, ge=0)   # free space kept on the work volume
+    query_timeout_s: float = Field(default=30.0, gt=0, le=600)
+    query_memory_mib: int = Field(default=256, ge=64, le=4096)
     chunk_chars: int = Field(default=900, ge=200, le=4000)
     chunk_overlap: int = Field(default=150, ge=0, le=1000)
     module_dir: Path = MODULE_DIR

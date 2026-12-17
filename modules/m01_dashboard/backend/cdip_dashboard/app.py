@@ -308,6 +308,17 @@ def create_app(settings: DashboardSettings | None = None, client: CoreClient | N
         return await gateway.call_rag(request, "POST", f"llm/{action}", tok, timeout=timeout,
                                       **({"json": payload} if payload is not None else {}))
 
+    # -- «Archivos y cargas»: file formats, quotas and resumable uploads (stored and enforced by M03)
+    @app.get("/api/v2/admin/storage")
+    async def storage_settings(request: Request):
+        _, tok = await gateway.admin(request)
+        return await gateway.call_storage(request, "GET", tok)
+
+    @app.put("/api/v2/admin/storage")
+    async def storage_settings_update(request: Request):
+        _, tok = await gateway.admin(request)
+        return await gateway.call_storage(request, "PUT", tok, json=await body(request, 16384))
+
     @app.get("/api/v2/admin/settings")
     async def admin_settings(request: Request):
         await gateway.admin(request)

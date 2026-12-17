@@ -122,3 +122,10 @@ comprobación `protected_resources` confirma 86 contenedores, 40 redes y 70 vol�
 - El modo «Rápido» cita con menos regularidad que «Preciso».
 - Inferencia en CPU: respuestas de 10 a 90 s según el modo y la longitud.
 - M00 está congelado y no publica memoria de proceso; el panel lo indica.
+
+## CR-0009 — Multiformato y archivos masivos (2026-12-17)
+
+- Diez formatos validados por contenido; sin límite fijo de tamaño (cuotas y recursos); cargas reanudables por bloques.
+- M04 con extractores independientes; datos tabulares en Parquet y consulta determinista con cita de hoja, rango y celdas.
+- Probado con un CSV de 521 MiB (6,52 millones de filas), un XLSX de 141 MiB y un PDF de 106 MiB, con sumas exactas.
+- Detalle, limitaciones y evidencias: [CR-0009](../change-control/CR-0009-MULTIFORMAT-MASSIVE-FILES.md).

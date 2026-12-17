@@ -187,6 +187,24 @@ class AdminGateway:
             self.counters["admin_actions"] += 1
         return JSONResponse(r.json(), r.status_code)
 
+    async def call_storage(self, request: Request, method: str, tok: str, **kw) -> Response:
+        """«Archivos y cargas»: storage settings of the repository with the admin's own token (M03 authorises and audits)."""
+        unavailable = lambda: error(request, 503, "repository_unavailable", "El repositorio documental no responde.")
+        if not self.s.repository_url:
+            return error(request, 503, "repository_unavailable", "El repositorio documental no está configurado en el panel.")
+        try:
+            r = await self.client.request(method, f"{self.s.repository_url}/api/v1/admin/storage-settings",
+                                          headers=self._auth(request, tok), **kw)
+        except httpx.HTTPError:
+            return unavailable()
+        if r.status_code >= 500:
+            return unavailable()
+        if r.status_code >= 400:
+            return self.relay(request, r)
+        if method != "GET":
+            self.counters["admin_actions"] += 1
+        return JSONResponse(r.json(), r.status_code)
+
     async def call(self, request: Request, method: str, path: str, tok: str, **kw) -> Response:
         """Identity administration with the admin's own token (M14 authorises and audits)."""
         try:

@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/docintel.table-query/1.0.0",
+  "title": "Table Query",
+  "description": "Structured specification of a deterministic calculation over one dataset (CR-0009, ADR-027). No SQL is accepted.",
+  "x-cdip-contract": {
+    "name": "docintel.table-query",
+    "version": "1.0.0",
+    "owner": "M04",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dataset",
+    "operation"
+  ],
+  "properties": {
+    "dataset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "operation": {
+      "enum": [
+        "sum",
+        "avg",
+        "min",
+        "max",
+        "count",
+        "count_distinct"
+      ]
+    },
+    "column": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "filters": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "column",
+          "op",
+          "values"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "op": {
+            "enum": [
+              "eq",
+              "ne",
+              "contains",
+              "gt",
+              "ge",
+              "lt",
+              "le",
+              "between",
+              "in"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        }
+      }
+    },
+    "group_by": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "order": {
+      "enum": [
+        "value_desc",
+        "value_asc",
+        "key"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    }
+  }
+}

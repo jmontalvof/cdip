@@ -24,6 +24,18 @@ MESSAGES = {
     "storage_error": "Error de almacenamiento del repositorio.",
     "invalid_request": "La solicitud no es válida.",
     "internal_error": "Error interno del repositorio.",
+    # CR-0009: multiformat files and resumable uploads
+    "invalid_file": "El archivo no es válido o su contenido no corresponde a su extensión.",
+    "unsupported_format": "Formato no admitido. Formatos válidos: PDF, XLSX, XLS, DOCX, PPTX, CSV, TXT, MD, JSON y XML.",
+    "format_disabled": "Este formato de archivo está deshabilitado por el administrador.",
+    "invalid_settings": "La configuración de almacenamiento no es válida.",
+    "too_many_uploads": "Has alcanzado el número máximo de cargas abiertas a la vez. Espera a que terminen.",
+    "block_too_large": "El bloque supera el tamaño máximo de bloque.",
+    "size_exceeded": "Se ha recibido más contenido del tamaño declarado.",
+    "offset_mismatch": "El bloque no continúa donde terminó el anterior; reanuda desde la posición indicada.",
+    "upload_busy": "Esta carga se está escribiendo desde otra conexión.",
+    "upload_not_open": "Esta carga ya no está abierta.",
+    "upload_incomplete": "La carga aún no ha recibido todos los bytes.",
 }
 
 

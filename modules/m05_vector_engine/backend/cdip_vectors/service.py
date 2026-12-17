@@ -57,6 +57,9 @@ def job_dict(r: Any) -> dict[str, Any]:
             "updated_at": iso(r["updated_at"])}
 
 
+BLOCK = 256  # fragments read from M04 and indexed at a time
+
+
 class TransientError(Exception):
     def __init__(self, reason: str, detail: str = ""):
         super().__init__(reason)
@@ -184,22 +187,57 @@ class VectorService:
         return True
 
     async def _index(self, job) -> None:
+        """Index block by block (bounded memory whatever the size of the document). The new version is served only
+        when ALL its blocks are indexed (activation at the end)."""
         s, doc_id, version, owner = self.settings, job["document_id"], job["version"], job["owner"]
-        try:
-            chunks = await self.docintel.chunks(str(doc_id), version)
-        except SourceUnavailable as exc:
-            raise TransientError("source", str(exc))
+        offset = done = reused = 0
+        seen: list[uuid.UUID] = []
+        while True:
+            try:
+                page = await self.docintel.chunks(str(doc_id), version, offset, BLOCK)
+            except SourceUnavailable as exc:
+                raise TransientError("source", str(exc))
+            chunks = page["items"]
+            total = page.get("total", len(chunks))
+            async with self.db.tx() as conn:
+                if not await conn.fetchval("UPDATE index_jobs SET chunks_total = $2, model = $3, stage = 'calculando "
+                                           "embeddings', updated_at = now() WHERE id = $1 AND status = 'indexing' RETURNING id",
+                                           job["id"], total, s.embed_model):
+                    return  # cancelled or document removed
+            if chunks:
+                reused += await self._index_block(job, chunks, done)
+                done += len(chunks)
+                offset += len(chunks)
+                seen += [uuid.UUID(c["id"]) for c in chunks]
+            if not chunks or "total" not in page or offset >= total:
+                break
+        self.counters["embeddings_reused"] += reused
+        async with self.db.tx() as conn:
+            if not await conn.fetchval("SELECT 1 FROM index_jobs WHERE id = $1 AND status = 'indexing' FOR UPDATE", job["id"]):
+                return
+            await conn.execute("DELETE FROM chunks WHERE document_id = $1 AND version = $2 AND NOT (id = ANY($3::uuid[]))",
+                               doc_id, version, seen)
+            # activation: the newest fully indexed version becomes the one served; older indexes are obsolete
+            active = await conn.fetchval(
+                "UPDATE documents SET active_version = $2, updated_at = now() WHERE document_id = $1 "
+                "AND (active_version IS NULL OR active_version <= $2) RETURNING active_version", doc_id, version)
+            if active is not None and not s.keep_old_versions:
+                await conn.execute("DELETE FROM chunks WHERE document_id = $1 AND version < $2", doc_id, version)
+            await conn.execute("UPDATE index_jobs SET status = 'done', stage = $2, chunks_done = chunks_total, reused = $3, "
+                               "finished_at = now(), updated_at = now() WHERE id = $1", job["id"],
+                               "activa" if active is not None else "indexada (versión anterior)", reused)
+
+    async def _index_block(self, job, chunks: list[dict], done: int) -> int:
+        """Embed and store one block; returns how many embeddings were reused."""
+        s, doc_id, version, owner = self.settings, job["document_id"], job["version"], job["owner"]
         hashes = [content_hash(s.embed_model, c["text"]) for c in chunks]
         async with self.db.acquire() as conn:
             cached = {r["content_hash"]: r["e"] for r in await conn.fetch(
                 "SELECT content_hash, embedding::text AS e FROM embedding_cache WHERE content_hash = ANY($1::text[])", hashes)}
-            await conn.execute("UPDATE index_jobs SET chunks_total = $2, model = $3, stage = 'calculando embeddings', "
-                               "updated_at = now() WHERE id = $1", job["id"], len(chunks), s.embed_model)
         vectors: dict[str, str] = dict(cached)
-        missing = [(h, c["text"]) for h, c in zip(hashes, chunks) if h not in vectors]
-        missing = list(dict(missing).items())  # identical texts inside the document are embedded once
+        # identical texts inside the block are embedded once
+        missing = list({h: c["text"] for h, c in zip(hashes, chunks) if h not in vectors}.items())
         reused = len(chunks) - len(missing)
-        done = reused
         for i in range(0, len(missing), s.embed_batch):
             batch = missing[i:i + s.embed_batch]
             try:
@@ -211,41 +249,43 @@ class VectorService:
                     vectors[h] = vec(e)
                     await conn.execute("INSERT INTO embedding_cache (content_hash, model, embedding) VALUES ($1,$2,$3::vector) "
                                        "ON CONFLICT (content_hash) DO NOTHING", h, s.embed_model, vectors[h])
-                done += len(batch)
-                await conn.execute("UPDATE index_jobs SET chunks_done = $2, updated_at = now() WHERE id = $1", job["id"],
-                                   min(done, len(chunks)))
+                await conn.execute("UPDATE index_jobs SET chunks_done = $2, updated_at = now() WHERE id = $1 "
+                                   "AND status = 'indexing'", job["id"], done + min(reused + i + len(batch), len(chunks)))
             self.counters["embeddings_computed"] += len(batch)
-        self.counters["embeddings_reused"] += reused
         async with self.db.tx() as conn:
-            if await conn.fetchval("SELECT 1 FROM documents WHERE document_id = $1", doc_id) is None:
-                await conn.execute("UPDATE index_jobs SET status = 'cancelled', stage = 'documento eliminado', updated_at = now() "
-                                   "WHERE id = $1", job["id"])
-                return
-            await conn.execute("DELETE FROM chunks WHERE document_id = $1 AND version = $2", doc_id, version)
+            if await conn.fetchval("SELECT 1 FROM documents WHERE document_id = $1 FOR SHARE", doc_id) is None:
+                return reused  # removed meanwhile: its job is already cancelled
             await conn.executemany(
                 "INSERT INTO chunks (id, document_id, version, owner, page, ordinal, section, source, bbox, text, content_hash, "
-                "model, embedding, tsv) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::vector, to_tsvector($14::regconfig, $10))",
+                "model, embedding, tsv, locator) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::vector, "
+                "to_tsvector($14::regconfig, $10), $15::jsonb) ON CONFLICT (id) DO UPDATE SET text = EXCLUDED.text, "
+                "section = EXCLUDED.section, source = EXCLUDED.source, bbox = EXCLUDED.bbox, content_hash = EXCLUDED.content_hash, "
+                "model = EXCLUDED.model, embedding = EXCLUDED.embedding, tsv = EXCLUDED.tsv, locator = EXCLUDED.locator",
                 [(uuid.UUID(c["id"]), doc_id, version, owner, c["page"], c["ordinal"], c.get("section"), c["source"],
-                  _json(c["bbox"]), c["text"], h, s.embed_model, vectors[h], s.text_search_config)
+                  _json(c["bbox"]), c["text"], h, s.embed_model, vectors[h], s.text_search_config,
+                  _json(c["locator"]) if c.get("locator") else None)
                  for c, h in zip(chunks, hashes)])
-            if reused:
+            await conn.execute("UPDATE index_jobs SET chunks_done = $2, updated_at = now() WHERE id = $1 AND status = 'indexing'",
+                               job["id"], done + len(chunks))
+            if cached:
                 await conn.execute("UPDATE embedding_cache SET hits = hits + 1 WHERE content_hash = ANY($1::text[])",
-                                   [h for h in hashes if h in cached])
-            # activation: the newest fully indexed version becomes the one served; older indexes are obsolete
-            active = await conn.fetchval(
-                "UPDATE documents SET active_version = $2, updated_at = now() WHERE document_id = $1 "
-                "AND (active_version IS NULL OR active_version <= $2) RETURNING active_version", doc_id, version)
-            if active is not None and not s.keep_old_versions:
-                await conn.execute("DELETE FROM chunks WHERE document_id = $1 AND version < $2", doc_id, version)
-            await conn.execute("UPDATE index_jobs SET status = 'done', stage = $2, chunks_done = chunks_total, reused = $3, "
-                               "finished_at = now(), updated_at = now() WHERE id = $1", job["id"],
-                               "activa" if active is not None else "indexada (versión anterior)", reused)
+                                   list(cached))
+        return reused
+
+    async def cancel(self, document_id: uuid.UUID, version: int, owner: str | None) -> dict | None:
+        """Stop a queued or running indexing job; blocks already written are never served (version not activated)."""
+        async with self.db.tx() as conn:
+            r = await conn.fetchrow("UPDATE index_jobs SET status = 'cancelled', stage = 'cancelado por el usuario', "
+                                    "finished_at = now(), updated_at = now() WHERE document_id = $1 AND version = $2 "
+                                    "AND status IN ('queued', 'indexing') AND ($3::text IS NULL OR owner = $3) RETURNING *",
+                                    document_id, version, owner)
+        return job_dict(r) if r else None
 
     async def _retry_or_fail(self, job, reason: str, detail: str) -> None:
         if job["attempts"] < self.settings.max_attempts:
             async with self.db.tx() as conn:
                 await conn.execute("UPDATE index_jobs SET status = 'queued', stage = $2, error = $3, not_before = $4, "
-                                   "updated_at = now() WHERE id = $1", job["id"],
+                                   "updated_at = now() WHERE id = $1 AND status = 'indexing'", job["id"],
                                    f"reintento {job['attempts']} de {self.settings.max_attempts - 1}", REASONS_ES[reason],
                                    now() + timedelta(seconds=self.settings.retry_backoff_s * job["attempts"]))
             self.counters["jobs_retried"] += 1
@@ -256,7 +296,7 @@ class VectorService:
     async def _finish_error(self, job, reason: str) -> None:
         async with self.db.tx() as conn:
             await conn.execute("UPDATE index_jobs SET status = 'error', stage = 'error', error = $2, finished_at = now(), "
-                               "updated_at = now() WHERE id = $1", job["id"], REASONS_ES[reason])
+                               "updated_at = now() WHERE id = $1 AND status = 'indexing'", job["id"], REASONS_ES[reason])
         self.counters["jobs_failed"] += 1
 
     # ================================================================ search
@@ -270,7 +310,8 @@ class VectorService:
         where = ("d.state IN ('stored', 'archived') AND ($1::text IS NULL OR c.owner = $1) "
                  "AND ($2::uuid[] IS NULL OR c.document_id = ANY($2)) "
                  "AND (CASE WHEN $3::int IS NULL THEN c.version = d.active_version ELSE c.version = $3 END)")
-        cols = "c.id, c.document_id, c.version, c.page, c.ordinal, c.section, c.source, c.bbox::text AS bbox, c.text"
+        cols = ("c.id, c.document_id, c.version, c.page, c.ordinal, c.section, c.source, c.bbox::text AS bbox, c.text, "
+                "c.locator::text AS locator")
         if mode in ("semantic", "hybrid"):
             try:
                 qv = vec((await self.embedder.embed([normalise(query)]))[0])
@@ -316,7 +357,9 @@ class VectorService:
                 item = rows.setdefault(r["id"], {
                     "chunk_id": str(r["id"]), "document_id": str(r["document_id"]), "version": r["version"], "page": r["page"],
                     "ordinal": r["ordinal"], "section": r["section"], "source": r["source"], "bbox": _loads(r["bbox"]),
-                    "text": r["text"], "score": 0.0, "semantic_score": None, "text_score": None})
+                    "text": r["text"], "score": 0.0, "semantic_score": None, "text_score": None,
+                    # only non-PDF fragments carry a locator: PDF results still conform to search-result@1.0.0
+                    **({"locator": _loads(r["locator"])} if r["locator"] else {})})
                 item[f"{kind}_score"] = round(float(r["score"]), 6)
                 item["score"] += 1.0 / (k + rank) if mode == "hybrid" else float(r["score"])
         out = sorted(rows.values(), key=lambda x: x["score"], reverse=True)[:limit]

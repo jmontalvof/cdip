@@ -55,6 +55,8 @@ class Database:
         self.last_error: str = "aún no conectada"
         self.migrated = False
         self._lock = asyncio.Lock()
+        # Run on a fresh connection BEFORE the pool is published: state that must be in place when requests are served
+        self.on_connect = None
 
     async def connect(self) -> bool:
         """Create the pool and apply migrations. Returns True when the database is usable."""
@@ -74,6 +76,14 @@ class Database:
                 return False
             try:
                 await self._migrate(pool)
+                if self.on_connect is not None:
+                    async with pool.acquire() as conn:
+                        await self.on_connect(conn)
+            except ValueError as exc:  # invalid stored state: fail closed, never serve with wrong settings
+                log.error("database state is invalid: %s", type(exc).__name__)
+                self.last_error = "invalid stored settings"
+                await pool.close()
+                return False
             except MigrationError:
                 await pool.close()
                 raise

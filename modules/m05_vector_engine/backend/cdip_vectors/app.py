@@ -38,6 +38,7 @@ _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 MESSAGES = {"unauthenticated": "Se requiere iniciar sesión.", "forbidden": "No tienes permisos para esta operación.",
             "identity_unavailable": "El servicio de identidad no está disponible; la operación se ha denegado por seguridad.",
             "not_found": "Ese documento no está indexado o no te pertenece.",
+            "not_cancellable": "La indexación ya había terminado: no se puede cancelar.",
             "embedding_unavailable": "El motor de búsqueda semántica no está disponible en este momento.",
             "database_unavailable": "El motor vectorial no está disponible.",
             "invalid_request": "La solicitud no es válida.", "internal_error": "Error interno del motor vectorial."}
@@ -288,6 +289,16 @@ def create_app(settings: VectorSettings | None = None, *, client: CoreClient | N
     async def jobs(request: Request, document_id: str | None = None, limit: int = Query(50, ge=1, le=500)):
         p = await principal(request)
         return {"items": await svc.jobs(None if p.is_service else p.subject, uid(document_id) if document_id else None, limit)}
+
+    @app.post("/api/v1/jobs/{document_id}/{version}/cancel")
+    async def cancel(request: Request, document_id: str, version: int):
+        p = await principal(request)
+        if p.is_service:
+            raise ApiError(403, "forbidden")
+        job = await svc.cancel(uid(document_id), version, None if p.role == "ADMINISTRADOR" else p.subject)
+        if job is None:
+            raise ApiError(409, "not_cancellable")
+        return job
 
     @app.get("/api/v1/documents/{document_id}")
     async def document(request: Request, document_id: str):

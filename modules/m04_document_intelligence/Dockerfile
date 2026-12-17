@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 cdip && useradd --system --uid 10001 --gid cdip --no-create-home cdip \
-    && mkdir -p /var/lib/cdip-m04/work && chown 10001:10001 /var/lib/cdip-m04/work && chmod 700 /var/lib/cdip-m04/work
+    && mkdir -p /var/lib/cdip-m04/work /var/lib/cdip-m04/data && chown -R 10001:10001 /var/lib/cdip-m04 && chmod 700 /var/lib/cdip-m04/work /var/lib/cdip-m04/data
 COPY modules/m04_document_intelligence/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
 WORKDIR /srv/cdip

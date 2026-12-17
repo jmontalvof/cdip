@@ -23,7 +23,7 @@ export interface Session { user: User; expires_at: string | null }
 
 // ---- documents and versions
 export interface Version {
-  version: number; sha256: string; size_bytes: number; original_filename: string; page_count: number | null;
+  version: number; sha256: string; size_bytes: number; media_type: string; original_filename: string; page_count: number | null;
   pdf_version: string | null; encrypted: boolean; created_at: string; created_by: string; parent_version: number | null;
   change_description: string; validation: Record<string, unknown> | null; integrity?: string; active_content?: boolean;
 }
@@ -34,21 +34,38 @@ export interface Doc {
 export interface DocPage { items: Doc[]; next_cursor: string | null }
 export interface Stage { status: string; progress: number; stage?: string | null; done?: number | null; total?: number | null; active_version?: number | null }
 export interface Processing {
-  document_id: string; version: number; status: "ready" | "processing" | "indexing" | "error";
+  document_id: string; version: number; status: "ready" | "processing" | "indexing" | "error" | "cancelled";
   stages: { extraction?: Stage; index?: Stage }; searchable_version: number | null;
 }
 
+// ---- files, resumable uploads and structured data (CR-0009)
+export interface FileFormat { format: string; media_type: string; label: string }
+export interface FilesConfig { max_document_bytes: number | null; formats: FileFormat[]; ingestion_allowed: boolean }
+export interface UploadSession {
+  id: string; size_bytes: number; received_bytes: number; chunk_bytes: number; state: string; result_document_id: string | null;
+}
+export interface Column { index: number; letter: string; name: string; type: "text" | "number" | "date"; count: number; min: string | null; max: string | null; sum: string | null }
+export interface Dataset { idx: number; name: string; sheet: string | null; kind: string; columns: Column[]; row_count: number; first_row: number; last_row: number }
+export interface DatasetRows { columns: { letter: string; name: string }[]; rows: { row: number; cells: string[] }[]; first_row: number; last_row: number }
+
 // ---- assistant
+/** Position inside a non-PDF document (sheet and range, slide, paragraphs, lines or path). */
+export interface Locator {
+  kind: "sheet" | "records" | "slide" | "paragraphs" | "lines" | "path"; sheet?: string | null; range?: string; cells?: string[];
+  slide?: number; section?: string; paragraph_start?: number; paragraph_end?: number; line_start?: number; line_end?: number;
+  path?: string; path_end?: string;
+}
 export interface Citation {
   n: number; document_id: string; title: string; version: number; page: number; bbox?: number[] | null;
-  excerpt?: string; href?: string;
+  excerpt?: string; href?: string; locator?: Locator;
 }
 export interface Message {
   id: string; role: "user" | "assistant"; task: string; content: string; citations: Citation[]; grounded?: boolean;
   status: string; model?: string | null; created_at: string; document_ids?: string[];
 }
 export interface Conversation { id: string; title: string; created_at: string; updated_at: string; messages?: Message[] }
-export interface Source { n: number; document_id: string; title: string; version: number; page: number; excerpt: string; suspicious?: boolean }
+export interface Processed { page_count: number }
+export interface Source { n: number; document_id: string; title: string; version: number; page: number; excerpt: string; suspicious?: boolean; locator?: Locator }
 export type StreamEvent =
   | { type: "accepted"; message_id?: string }
   | { type: "status"; stage: string }

@@ -9,7 +9,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m03_document_repository/Dockerfile
-    image: cdip-m03:0.1.0
+    image: cdip-m03:0.2.0
     container_name: cdip-m03
     hostname: cdip-m03
     environment:
@@ -31,8 +31,9 @@ services:
       # CR-0007: writes only from users authenticated by M14 (fail-closed if M14 is unreachable)
       CDIP_M03_IAM_URL: http://cdip-m14:8000
       CDIP_M03_SERVICE_TOKEN_FILE: /run/secrets/cdip_service_token_m03
-      # Approved limits (D5), configurable: 100 MiB per document, 20 GiB quota, 30 days before purge.
-      CDIP_M03_MAX_DOCUMENT_BYTES: "104857600"
+      # CR-0009: initial storage settings only (an ADMINISTRADOR edits them at runtime). No fixed size per file
+      # (0); bounded by the global quota, the free-space floor and the container limits. 30 days before purge.
+      CDIP_M03_MAX_DOCUMENT_BYTES: "0"
       CDIP_M03_STORAGE_QUOTA_BYTES: "21474836480"
       CDIP_M03_RETENTION_DAYS: "30"
       CDIP_M03_MIN_FREE_BYTES: "10737418240"
@@ -56,8 +57,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
-          memory: 320M
+          cpus: "1.00"
+          memory: 768M
           pids: 64
     restart: unless-stopped
     logging:

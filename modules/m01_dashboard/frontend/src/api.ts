@@ -1,7 +1,7 @@
 // Same-origin client for the M01 backend. The browser never talks to M00 directly.
 import { t } from "./i18n";
 import type { AdminSettings, AdminUser, AuditEvent, DashboardEvent, IamUser, LlmCandidate, LlmConfigResponse, LlmConfigView, LlmHistory,
-  LlmTest, ModuleDetailResponse, Overview, PlatformMetrics } from "./types";
+  LlmTest, ModuleDetailResponse, Overview, PlatformMetrics, StorageSettings, StorageSettingsInput } from "./types";
 
 const TIMEOUT_MS = 8000;
 
@@ -79,6 +79,8 @@ export const admin = {
   events: () => call<{ events: DashboardEvent[] }>("GET", "/api/v2/admin/events?limit=300"),
   settings: () => call<AdminSettings>("GET", "/api/v2/admin/settings"),
   // «Motor de IA» (real inference on CPU can take minutes: long timeouts)
+  storageSettings: () => call<StorageSettings>("GET", "/api/v2/admin/storage"),
+  saveStorageSettings: (s: StorageSettingsInput) => call<StorageSettings>("PUT", "/api/v2/admin/storage", s),
   aiConfig: () => call<LlmConfigResponse>("GET", "/api/v2/admin/ai/config"),
   aiHistory: () => call<LlmHistory>("GET", "/api/v2/admin/ai/history?limit=15"),
   aiModels: (c: LlmCandidate) => call<{ listable: boolean; models: string[]; status?: string; message?: string }>("POST", "/api/v2/admin/ai/models", c, 70000),

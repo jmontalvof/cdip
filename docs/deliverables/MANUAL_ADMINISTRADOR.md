@@ -69,6 +69,15 @@ La pantalla se actualiza sola cada 1 a 10 segundos (configurable, con pausa). Si
 7. «Restaurar la configuración anterior» vuelve a la versión previa (tras probarla). Todo queda en el historial y en la
    auditoría.
 
+## 3c. Archivos y cargas (CR-0009)
+
+En «Almacenamiento» → «Archivos y cargas»: máximo por archivo (vacío = sin límite fijo), cuota global y por usuario,
+espacio libre mínimo, tamaño de bloque, caducidad de cargas sin terminar, cargas simultáneas, formatos admitidos y
+límites de descompresión. Los cambios se aplican al momento, sobreviven a reinicios y quedan auditados.
+
+Para archivos muy grandes revisa: la cuota (un borrado se conserva 30 días antes de purgarse), el espacio del volumen
+`cdip-m04-data` (copia de trabajo y datos tabulares) y la memoria del extractor (`CDIP_M04_WORKER_MEMORY_MIB`).
+
 ## 4. Gestión de usuarios
 
 - Roles: **Administrador** (panel y gestión) y **Usuario** (portal: sus documentos y conversaciones).

@@ -54,8 +54,9 @@ class SourceClient:
     async def events(self, after: int, limit: int = 200) -> dict:
         return await self.get("/api/v1/events", after=after, limit=limit)
 
-    async def chunks(self, document_id: str, version: int) -> list[dict]:
-        return (await self.get(f"/api/v1/documents/{document_id}/versions/{version}/chunks"))["items"]
+    async def chunks(self, document_id: str, version: int, offset: int, limit: int) -> dict:
+        """One block of fragments: {"items": [...], "total": n}."""
+        return await self.get(f"/api/v1/documents/{document_id}/versions/{version}/chunks", offset=offset, limit=limit)
 
 
 class Embedder:

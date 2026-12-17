@@ -52,6 +52,7 @@ class FakeSources:
         self.m04_events: list[dict] = []
         self.m03_events: list[dict] = []
         self.chunks: dict[tuple[str, int], list[dict]] = {}
+        self.blocks: list[tuple[int, int]] = []
         self.m04_down = False
 
     def processed(self, owner: str, pages: dict[int, list[str]], doc: str | None = None, version: int = 1) -> str:
@@ -84,7 +85,11 @@ class FakeSources:
             return self._page(self.m04_events, req)
         parts = req.url.path.strip("/").split("/")
         key = (parts[3], int(parts[5]))
-        return httpx.Response(200, json={"items": self.chunks[key]}) if key in self.chunks else httpx.Response(404)
+        if key not in self.chunks:
+            return httpx.Response(404)
+        offset, limit = int(req.url.params["offset"]), int(req.url.params["limit"])
+        self.blocks.append((offset, limit))
+        return httpx.Response(200, json={"items": self.chunks[key][offset:offset + limit], "total": len(self.chunks[key])})
 
     def m03(self, req: httpx.Request) -> httpx.Response:
         return self._page(self.m03_events, req)
@@ -270,3 +275,28 @@ def test_api_search_scoping(env):
         assert c.get(f"/api/v1/documents/{a}", headers={"Authorization": "Bearer bob"}).status_code == 404
         assert c.post(f"/api/v1/documents/{a}/reindex", headers={"Authorization": "Bearer bob"}).status_code == 404
         assert c.post(f"/api/v1/documents/{a}/reindex", headers={"Authorization": "Bearer alice"}).json() == {"queued": 1}
+
+
+# ---------------------------------------------------------------- CR-0009: block indexing, locators and cancellation
+def test_large_document_is_indexed_block_by_block_with_locators_then_cancel(env):
+    a = env.src.processed("user:alice", {p: [f"El código de la partida {p} es REF{p:05d}."] for p in range(1, 601)})
+    for c in env.src.chunks[(a, 1)]:
+        c.update(source="sheet", locator={"kind": "sheet", "sheet": "Partidas", "range": "A1:B600"})
+    env.drain()
+    assert env.src.blocks == [(0, 256), (256, 256), (512, 256)]
+    d = env.run(env.svc.document(None, uuid.UUID(a)))
+    assert d["active_version"] == 1 and d["indexed_versions"] == [{"version": 1, "chunks": 600}]
+    job = env.run(env.svc.jobs(None, uuid.UUID(a), 1))[0]
+    assert job["status"] == "done" and job["chunks_done"] == job["chunks_total"] == 600
+    found = env.run(env.svc.search("REF00450", "text", "user:alice", None, None, 5, "user"))
+    v11 = json.loads((MODULE_DIR / "contracts/vectors/v1.1/search-result.schema.json").read_text())
+    Draft202012Validator(v11).validate(found)  # non-PDF results follow search-result@1.1.0
+    top = found["items"][0]
+    assert top["source"] == "sheet" and top["locator"]["sheet"] == "Partidas" and top["page"] == 450
+    # a second version cancelled while queued is never indexed nor served
+    env.src.processed("user:alice", {1: ["Versión cancelada."]}, doc=a, version=2)
+    env.run(env.svc.consume_docintel())
+    assert env.run(env.svc.cancel(uuid.UUID(a), 2, "user:bob")) is None
+    assert env.run(env.svc.cancel(uuid.UUID(a), 2, "user:alice"))["status"] == "cancelled"
+    env.drain()
+    assert env.run(env.svc.document(None, uuid.UUID(a)))["active_version"] == 1

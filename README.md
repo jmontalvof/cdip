@@ -1,6 +1,6 @@
 # CDIP — Cognitive Document Intelligence Platform
 
-Plataforma de inteligencia documental: ingesta de PDF desde un asistente cognitivo, almacenamiento
+Plataforma de inteligencia documental: ingesta de documentos (PDF, Office, datos y texto) desde un asistente cognitivo, almacenamiento
 permanente de originales, extracción (texto, tablas, OCR), indexación vectorial, búsqueda híbrida y
 semántica, RAG con referencias verificables a documento y página, GraphRAG, arquitectura multiagente
 con Agent Harness, Guardrails y AI Evals desde el diseño.
@@ -12,8 +12,8 @@ CDIP es **completamente independiente** de COP, CDR y ARIS (ver [PROTECTED_RESOU
 | Módulo | Estado |
 |---|---|
 | M00 — Núcleo | Implementado, cerrado y congelado ([CR-0000](docs/change-control/CR-0000-M00-BASELINE.md)). `127.0.0.1:17000` |
-| M01 — Panel administrativo | 0.2.0 (fase H): solo administradores, métricas reales, usuarios y auditoría. `127.0.0.1:17001` — [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
-| M02 — Asistente cognitivo | 0.2.0 (fase G): portal de usuario, asistente con citas, visor, editor PDF con fidelidad, versiones, comparación e informes. `127.0.0.1:17002` — [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
+| M01 — Panel administrativo | 0.4.0 (CR-0009): solo administradores, métricas reales, usuarios y auditoría. `127.0.0.1:17001` — [docs/modules/M01_DASHBOARD.md](docs/modules/M01_DASHBOARD.md) |
+| M02 — Asistente cognitivo | 0.3.0 (CR-0009): portal de usuario, adjuntar archivos, asistente con citas, visor, editor PDF con fidelidad, versiones, comparación e informes. `127.0.0.1:17002` — [docs/modules/M02_COGNITIVE_ASSISTANT.md](docs/modules/M02_COGNITIVE_ASSISTANT.md) |
 | M03 — Repositorio documental | Implementado (CR-0006/CR-0007): versiones con SHA-256, escrituras con identidad de M14 — [docs/modules/M03_DOCUMENT_REPOSITORY.md](docs/modules/M03_DOCUMENT_REPOSITORY.md) |
 | M04 — Inteligencia documental | Implementado (fase D): extracción, OCR, tablas y fragmentación |
 | M05 — Motor vectorial | Implementado (fase E): bge-m3 local, pgvector, búsqueda híbrida, activación de versiones |

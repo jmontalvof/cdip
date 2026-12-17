@@ -133,3 +133,9 @@ Ver `modules/m03_document_repository/config/README.md`. Los valores aprobados so
 - Los eventos se consumen por *pull* (`/api/v1/events`); no hay broker (Valkey, DP-003, en M04).
 - Antivirus fuera de alcance (ClamAV pendiente de decisión).
 - Integrar M03 en el portal de M02 y en el indicador de M01 requiere CR propias.
+
+## CR-0009 — Multiformato y archivos masivos
+
+**0.2.0.** Formatos validados por contenido (`pdfcheck.py`, `filecheck.py`); ajustes de almacenamiento en BD
+(`limits.py`, sin límite fijo por archivo); sesiones de carga reanudables (`uploads.py`: `POST/GET/PUT/DELETE
+/api/v1/uploads`, `/complete`); `GET/PUT /api/v1/admin/storage-settings` (ADMINISTRADOR).

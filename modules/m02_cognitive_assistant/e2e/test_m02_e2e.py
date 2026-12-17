@@ -32,7 +32,7 @@ INTERNAL = re.compile(r"\bM\d{2}\b|núcleo|módulo|catálogo|contrato de API|cdi
                       r"qwen|bge-m3|pikepdf|pdfium|asyncpg|Traceback", re.I)
 ENGLISH = re.compile(r"\b(New conversation|History|My documents|Upload|Viewer|Versions|Compare|Reports|Settings|Send|Loading|"
                      r"Login|Password|Logout|Error)\b")
-MENU = ["Nueva conversación", "Historial", "Mis documentos", "Cargar PDF", "Visor PDF", "Editor PDF", "Versiones",
+MENU = ["Nueva conversación", "Historial", "Mis documentos", "Adjuntar archivos", "Visor", "Editor PDF", "Versiones",
         "Comparar documentos", "Informes", "Configuración"]
 
 
@@ -227,10 +227,10 @@ def test_03_multi_upload_with_progress_until_processed(page_a, state, tmp_path_f
     for name, data in DOCS.items():
         (d / name).write_bytes(data)
         files.append(str(d / name))
-    (d / "no-es-pdf.txt").write_text("hola")
+    (d / "programa.exe").write_bytes(b"MZ")  # CR-0009: TXT and other formats are accepted; executables are not
     page_a.goto(BASE + "/#/cargar")
-    page_a.get_by_test_id("upload-input").set_input_files(files + [str(d / "no-es-pdf.txt")])
-    expect(page_a.get_by_test_id("upload-error")).to_have_count(1)  # the text file is refused in the browser
+    page_a.get_by_test_id("upload-input").set_input_files(files + [str(d / "programa.exe")])
+    expect(page_a.get_by_test_id("upload-error")).to_have_count(1)  # the executable is refused in the browser
     expect(page_a.locator('[data-testid="upload-item"][data-state="done"]')).to_have_count(2, timeout=60000)
     docs = page_a.request.get(BASE + "/api/v2/files/documents?limit=100").json()["items"]
     state["docs"] = {d_["current"]["original_filename"]: d_["id"] for d_ in docs if TAG in d_["current"]["original_filename"]}
@@ -579,6 +579,108 @@ def test_11_users_are_isolated(browser, users, state):
     assert pg.request.get(BASE + "/api/v2/session").status == 401
     pg.context.close()
     step("isolation", ok=True)
+
+
+def spreadsheet() -> bytes:
+    """Synthetic sales workbook with a totals row (which must never be added twice)."""
+    import io
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Ventas"
+    ws.append(["region", "producto", "importe"])
+    for row in (("Norte", "Alfa", 1000.5), ("Sur", "Beta", 200.25), ("Norte", "Beta", 234.3), ("Sur", "Alfa", 10)):
+        ws.append(list(row))
+    ws.append(["Total", None, 1445.05])
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def word(text: str) -> bytes:
+    import io
+    import zipfile
+
+    out = io.BytesIO()
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+                   'content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-'
+                   'officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("word/document.xml", f"<w:document {ns}><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>")
+    return out.getvalue()
+
+
+@pytestmark_portal
+def test_11b_attach_other_formats_calculate_and_open_cited_cells(page_a, state, tmp_path_factory):
+    """CR-0009: Excel, Word and CSV attached in the browser; an exact calculation with cells; the viewer shows them."""
+    d = tmp_path_factory.mktemp("multi")
+    files = {f"ventas-{TAG}.xlsx": spreadsheet(), f"garantia-{TAG}.docx": word(f"La garantia del equipo {TAG} dura tres anos."),
+             f"gastos-{TAG}.csv": "concepto;gasto\nluz;1.200,50\nagua;99,50\n".encode()}
+    for name, data in files.items():
+        (d / name).write_bytes(data)
+    page_a.goto(BASE + "/#/cargar")
+    expect(page_a.get_by_test_id("upload-hint")).to_contain_text("Excel (XLSX)")
+    expect(page_a.get_by_test_id("upload-hint")).to_contain_text("Sin límite fijo")
+    page_a.get_by_test_id("upload-input").set_input_files([str(d / n) for n in files])
+    expect(page_a.locator('[data-testid="upload-item"][data-state="done"]')).to_have_count(3, timeout=60000)
+    listed = page_a.request.get(BASE + "/api/v2/files/documents?limit=100").json()["items"]
+    ids = {x["current"]["original_filename"]: x["id"] for x in listed if x["current"]["original_filename"] in files}
+    assert len(ids) == 3
+    state.setdefault("extra", []).extend(ids.values())
+    for doc in ids.values():
+        wait_ready(page_a, doc, 1)
+    sheet = ids[f"ventas-{TAG}.xlsx"]
+    page_a.goto(BASE + f"/#/chat?docs={sheet}")
+    page_a.get_by_test_id("chat-input").fill("¿Cuál es la suma del importe de la región Norte?")
+    page_a.get_by_test_id("chat-send").click()
+    answer = page_a.get_by_test_id("message-assistant").last
+    expect(answer).to_contain_text("1.234,8", timeout=120000)
+    expect(answer).to_contain_text("C2:C4")
+    source = answer.get_by_test_id("citation-source").first
+    expect(source).to_contain_text("hoja «Ventas», rango C2:C4")
+    shot(page_a, "11b-calculation")
+    source.click()
+    expect(page_a.get_by_test_id("viewer-location")).to_contain_text("rango C2:C4")
+    rows = page_a.get_by_test_id("dataset-rows")
+    expect(rows.locator('tr[data-row="2"]')).to_contain_text("1000.5", timeout=30000)
+    expect(rows.locator('tr[data-row="4"]')).to_contain_text("234.3")
+    assert page_a.get_by_test_id("viewer-edit").count() == 0  # the editor is for PDF only
+    shot(page_a, "11b-cited-cells")
+    page_a.goto(BASE + f"/#/visor/{ids[f'garantia-{TAG}.docx']}")
+    expect(page_a.get_by_test_id("unit-text")).to_contain_text("tres anos", timeout=30000)
+    step("multiformat", documents=len(ids), answer=answer.inner_text()[:200] if answer.count() else "")
+
+
+@pytestmark_portal
+def test_11c_cancel_an_upload_and_resume_it(page_a, state, tmp_path_factory):
+    """A cancelled upload stores nothing; resuming sends the file again and stores it once."""
+    d = tmp_path_factory.mktemp("cancel")
+    name = f"lento-{TAG}.txt"
+    (d / name).write_text("linea de laboratorio\n" * 1000)
+    held = []
+    page_a.route(re.compile(r"/api/v2/files/uploads/[0-9a-f-]{36}$"),
+                 lambda route: held.append(route) if route.request.method == "PUT" and not held else route.continue_())
+    page_a.goto(BASE + "/#/cargar")
+    page_a.get_by_test_id("upload-input").set_input_files(str(d / name))
+    item = page_a.get_by_test_id("upload-item").first
+    deadline = time.time() + 20
+    while not held and time.time() < deadline:
+        page_a.wait_for_timeout(100)
+    item.get_by_test_id("upload-cancel").click()
+    expect(item).to_have_attribute("data-state", "cancelled", timeout=15000)
+    page_a.unroute(re.compile(r"/api/v2/files/uploads/[0-9a-f-]{36}$"))
+    names = lambda: [x["current"]["original_filename"] for x in
+                     page_a.request.get(BASE + "/api/v2/files/documents?limit=100").json()["items"]]
+    assert name not in names()
+    item.get_by_test_id("upload-retry").click()
+    expect(item).to_have_attribute("data-state", "done", timeout=60000)
+    assert names().count(name) == 1
+    state.setdefault("extra", []).extend(x["id"] for x in page_a.request.get(BASE + "/api/v2/files/documents?limit=100").json()["items"]
+                                        if x["current"]["original_filename"] == name)
+    step("cancel-resume", ok=True)
 
 
 @pytestmark_portal

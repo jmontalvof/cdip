@@ -26,6 +26,7 @@ from cdip_docintel.config import DocintelSettings
 from cdip_docintel.db import Database
 from cdip_docintel.iam_client import Introspector
 from cdip_docintel.m03_client import RepositoryClient
+from cdip_docintel.query import TableQuery
 from cdip_docintel.service import DocintelService
 
 SECRETS = Path(os.environ.get("IT_SECRETS", "/run/secrets"))
@@ -39,8 +40,8 @@ WHO = {ALICE: {"active": True, "kind": "user", "subject": "user:alice", "role": 
        M05: {"active": True, "kind": "service", "subject": "service:m05", "role": "SERVICIO"}}
 
 
-def schema(name: str) -> Draft202012Validator:
-    return Draft202012Validator(json.loads((MODULE_DIR / f"contracts/docintel/v1/{name}.schema.json").read_text()),
+def schema(name: str, directory: str = "v1") -> Draft202012Validator:
+    return Draft202012Validator(json.loads((MODULE_DIR / f"contracts/docintel/{directory}/{name}.schema.json").read_text()),
                                 format_checker=FormatChecker())
 
 
@@ -50,13 +51,16 @@ class FakeRepository:
     def __init__(self):
         self.events: list[dict] = []
         self.files: dict[tuple[str, int], bytes] = {}
+        self.media: dict[tuple[str, int], str] = {}   # default: PDF
         self.calls: list[tuple[str, str]] = []
         self.down = False
         self.tamper: set[tuple[str, int]] = set()
 
-    def add(self, owner: str, data: bytes, doc: str | None = None, version: int = 1) -> tuple[str, int]:
+    def add(self, owner: str, data: bytes, doc: str | None = None, version: int = 1,
+            media: str = "application/pdf") -> tuple[str, int]:
         doc = doc or str(uuid.uuid4())
         self.files[(doc, version)] = data
+        self.media[(doc, version)] = media
         self.events.append({"seq": len(self.events) + 1, "type": "document.stored" if version == 1 else "document.version_added",
                             "occurred_at": "2026-12-04T10:00:00Z", "document_id": doc, "version": version,
                             "data": {"owner": owner, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}})
@@ -76,7 +80,9 @@ class FakeRepository:
             items = [e for e in self.events if e["seq"] > after][:limit]
             return httpx.Response(200, json={"items": items, "last_seq": items[-1]["seq"] if items else after})
         if len(parts) == 5 and parts[4] == "versions":
-            return httpx.Response(200, json={"items": [{"version": v, "sha256": hashlib.sha256(b).hexdigest()}
+            return httpx.Response(200, json={"items": [{"version": v, "sha256": hashlib.sha256(b).hexdigest(),
+                                                       "media_type": self.media[(d, v)], "size_bytes": len(b),
+                                                       "original_filename": "datos"}
                                                        for (d, v), b in self.files.items() if d == parts[3]]})
         if len(parts) == 7 and parts[6] == "content":
             key = (parts[3], int(parts[5]))
@@ -95,7 +101,8 @@ def introspector() -> Introspector:
 
 def settings(tmp: Path, **kw) -> DocintelSettings:
     base = dict(environment="test", db_host=HOST, db_password=(SECRETS / "cdip_m04_db_password").read_text().strip(),
-                core_poll_interval_s=0, event_poll_interval_s=0, work_dir=tmp, max_attempts=2, retry_backoff_s=0,
+                core_poll_interval_s=0, event_poll_interval_s=0, work_dir=tmp / "work", data_dir=tmp / "data",
+                min_free_bytes=0, max_attempts=2, retry_backoff_s=0,
                 worker_timeout_s=300, repository_url="http://127.0.0.1:9", service_token=SVC)
     base.update(kw)
     return DocintelSettings(**base)
@@ -143,7 +150,7 @@ def q(env, sql, *args):
 def test_migration_is_idempotent_and_role_is_confined(env):
     assert env.run(env.db.connect())  # second connect: same pool, no re-apply
     rows = q(env, "SELECT version FROM schema_migrations")
-    assert [r["version"] for r in rows] == ["0001_initial"]
+    assert [r["version"] for r in rows] == ["0001_initial", "0002_multiformat_datasets"]
     # the module role cannot connect to any other module database (ADR-021); names discovered at runtime
     others = [r["datname"] for r in q(env, "SELECT datname FROM pg_database WHERE datname LIKE 'cdip\\_m%' AND datname <> 'cdip_m04'")]
     assert len(others) >= 3, others
@@ -306,3 +313,74 @@ def test_api_end_to_end_with_scoping_and_service_only_events(tmp_path):
         assert c.get("/api/v1/stats", headers=H(BOB)).status_code == 403
         p = c.get(f"/api/v1/documents/{doc}/versions/1/pages?page=2", headers=H(ALICE)).json()
         assert [x["page"] for x in p["items"]] == [2]
+
+
+# ---------------------------------------------------------------- CR-0009: multiformat, datasets, queries, cancel
+def xlsx_bytes(rows: int = 3000) -> bytes:
+    import io
+
+    from openpyxl import Workbook
+
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("Ventas")
+    ws.append(["region", "importe"])
+    for i in range(rows):
+        ws.append([("Norte", "Sur")[i % 2], i + 0.5])
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def test_spreadsheet_pipeline_datasets_query_scope_and_purge(env):
+    doc, _ = env.repo.add("user:alice", xlsx_bytes(), media=XLSX)
+    csv_doc, _ = env.repo.add("user:bob", b"a;b\nuno;1,5\ndos;2,5\n", media="text/csv")
+    env.drain()
+    assert {j["status"] for j in env.run(env.svc.jobs(None, None, 10))} == {"done"}
+    d = uuid.UUID(doc)
+    ds = env.run(env.svc.datasets("user:alice", d, 1))
+    for item in ds:
+        schema("dataset", "v1.1").validate(item)
+    assert ds[0]["row_count"] == 3000 and ds[0]["columns"][1]["sum"] == "4500000"
+    assert env.run(env.svc.datasets("user:bob", d, 1)) is None  # not revealed to other users
+    chunks = env.run(env.svc.chunks("user:alice", d, 1))
+    assert len(chunks) < 6 and chunks[0]["locator"]["sheet"] == "Ventas"  # profile only, not one chunk per row
+    for c in chunks:
+        schema("chunk", "v1.1").validate(c)
+    result = env.run(env.svc.query("user:alice", d, 1, TableQuery(dataset=0, operation="sum", column=2, group_by=1)))
+    schema("table-result", "v1.1").validate(result)
+    assert result["value"] == "4500000" and [g["key"] for g in result["groups"]] == ["Sur", "Norte"]
+    assert result["citation"]["range"] == "B2:B3001"
+    assert env.run(env.svc.query("user:bob", d, 1, TableQuery(dataset=0, operation="count"))) is None
+    bob = env.run(env.svc.query("user:bob", uuid.UUID(csv_doc), 1, TableQuery(dataset=0, operation="sum", column=2)))
+    assert bob["value"] == "4"
+    stored = env.s.data_dir / "datasets" / doc / "1" / "0.parquet"
+    assert stored.is_file() and not list(env.s.work_dir.glob("*"))  # working copies removed
+    env.repo.purge("user:alice", doc)
+    env.drain()
+    assert not stored.exists() and q(env, "SELECT count(*) AS n FROM datasets WHERE document_id = $1", d)[0]["n"] == 0
+
+
+def test_cancel_running_job_discards_partial_data_and_allows_retry(env):
+    doc, _ = env.repo.add("user:alice", xlsx_bytes(120000), media=XLSX)
+    d = uuid.UUID(doc)
+    env.run(env.svc.consume_events())
+
+    async def cancel_while_running():
+        task = asyncio.create_task(env.svc.run_one())
+        while not env.svc.running:
+            await asyncio.sleep(0.02)
+            assert not task.done(), "the job finished before it could be cancelled"
+        assert await env.svc.cancel(d, 1, "user:bob") is None  # only the owner
+        job = await env.svc.cancel(d, 1, "user:alice")
+        await task
+        return job
+    assert env.run(cancel_while_running())["status"] == "cancelled"
+    assert env.run(env.svc.jobs(None, d, 1))[0]["status"] == "cancelled"
+    assert q(env, "SELECT count(*) AS n FROM documents WHERE document_id = $1", d)[0]["n"] == 0
+    assert not env.svc.running and not list(env.s.work_dir.glob("*"))
+    assert env.run(env.svc.retry(d, 1, "user:alice"))["status"] == "queued"
+    env.drain()
+    assert env.run(env.svc.jobs(None, d, 1))[0]["status"] == "done"

@@ -213,3 +213,8 @@ blockquote { margin: 0; padding: .4rem .6rem; border-left: 3px solid var(--accen
   .table td.wrap { max-width: none; }
   .pdf-stage.side-by-side { flex-direction: column; align-items: center; }
 }
+
+/* CR-0009: non-PDF viewer */
+.unit-stage { overflow: auto; }
+.unit-text { white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow: auto; }
+.cited-row > * { background: var(--accent-soft, rgba(255, 200, 0, 0.25)); }

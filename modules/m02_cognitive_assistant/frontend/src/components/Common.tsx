@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
-import { citationHash } from "../logic";
+import { citationHash, locatorText } from "../logic";
 import { parseMarkdown, type Block, type Inline } from "../markdown";
 import type { Citation, Doc, Source } from "../types";
 
@@ -105,7 +105,7 @@ export function CitationList({ citations }: { citations: Citation[] }) {
       {citations.map((c) => (
         <li key={c.n}>
           <a href={citationHash(c)} data-testid="citation-source">
-            <strong>[{c.n}] {c.title}</strong> · {t("viewer.versionN", { v: c.version })} · {t("viewer.pageN", { p: c.page })}
+            <strong>[{c.n}] {c.title}</strong> · {t("viewer.versionN", { v: c.version })} · {locatorText(c.locator, c.page)}
           </a>
           {c.excerpt && <div className="excerpt">«{c.excerpt}»</div>}
         </li>
@@ -118,7 +118,7 @@ export function SourcesPreview({ sources }: { sources: Source[] }) {
   if (!sources.length) return null;
   return (
     <div className="sources-preview muted small" data-testid="sources-preview">
-      {t("chat.consulted", { n: sources.length })}: {sources.map((s) => `${s.title} (${t("viewer.pageN", { p: s.page })})`).join(" · ")}
+      {t("chat.consulted", { n: sources.length })}: {sources.map((s) => `${s.title} (${locatorText(s.locator, s.page)})`).join(" · ")}
     </div>
   );
 }

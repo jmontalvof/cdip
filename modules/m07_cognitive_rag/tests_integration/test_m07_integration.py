@@ -14,6 +14,7 @@ from pathlib import Path
 import httpx
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
+from referencing import Registry, Resource
 
 from cdip_rag import guardrails as G
 from cdip_rag.clients import LLM, ModuleClient
@@ -53,6 +54,8 @@ class Upstreams:
         self.auth: list[str] = []
         self.search_bodies: list[dict] = []
         self.down = False
+        self.datasets: dict[str, list[dict]] = {}   # CR-0009: structured data per document
+        self.queries: list[dict] = []
         self.pages = {(DOC, 1): [{"page": 1, "lines": [{"text": "Normativa interna"}, {"text": "Plazo: diez años"}]},
                                  {"page": 2, "lines": [{"text": "Personal: seis años"}]}],
                       (DOC, 2): [{"page": 1, "lines": [{"text": "Normativa interna"}, {"text": "Plazo: quince años"}]},
@@ -68,8 +71,25 @@ class Upstreams:
             return httpx.Response(200, json={"query": "q", "mode": "hybrid", "model": "bge-m3", "degraded": False, "took_ms": 5,
                                              "items": self.search_items})
         parts = p.strip("/").split("/")
+        if p.endswith("/datasets"):
+            return httpx.Response(200, json={"items": self.datasets[parts[3]]}) if parts[3] in self.datasets else httpx.Response(404)
+        if p.endswith("/query"):
+            spec = json.loads(req.content)
+            self.queries.append(spec)
+            if spec.get("operation") == "count_distinct":
+                return httpx.Response(200, json={"value": "2"})
+            if spec.get("operation") == "count" and "group_by" in spec and spec.get("limit") == 200:
+                return httpx.Response(200, json={"total_groups": 2, "groups": [{"key": "Norte"}, {"key": "Sur"}]})
+            return httpx.Response(200, json={
+                "document_id": parts[3], "version": 1, "dataset": 0, "sheet": "Ventas", "operation": spec["operation"],
+                "column": {"name": "importe"}, "group_by": None, "filters": [{"column": "region", "op": "eq", "values": ["Norte"]}],
+                "value": "1236.85", "groups": [], "total_groups": None, "warnings": [],
+                "citation": {"column": "B", "range": "B2:B5", "rows": 3, "cells": ["B2", "B3", "B5"]}})
         if p.endswith("/chunks"):
             return httpx.Response(200, json={"items": [c for c in FACTS + [INJECTED] if c["document_id"] == parts[3]]})
+        if len(parts) == 6 and parts[4] == "versions":  # processed version: size used to bound the comparison
+            key = (parts[3], int(parts[5]))
+            return httpx.Response(200, json={"chars": 100}) if key in self.pages else httpx.Response(404)
         if p.endswith("/pages"):
             key = (parts[3], int(parts[5]))
             return httpx.Response(200, json={"items": self.pages[key]}) if key in self.pages else httpx.Response(404)
@@ -302,3 +322,27 @@ def test_real_model_rewrite_preview(env):
     r = env.run(env.svc.rewrite(ALICE, "los contrato se conservan diez año desde que acaban", "Corrige la gramática", "qwen2.5:1.5b"))
     print("REAL rewrite:", r)
     assert r["status"] == "ok" and r["requires_confirmation"] and "diez" in r["suggestion"].lower()
+
+
+# ------------------------------------------------------------------ CR-0009: calculations over structured data
+def test_calculation_is_computed_not_generated_and_cites_cells(env):
+    env.up.datasets[DOC] = [{"document_id": DOC, "version": 1, "idx": 0, "sheet": "Ventas",
+                             "columns": [{"index": 1, "name": "region", "type": "text"},
+                                         {"index": 2, "name": "importe", "type": "number"}]}]
+    events, cid = env.ask("¿Cuál es la suma del importe de la región Norte?", docs=[DOC])
+    calls = len(env.oll.calls)
+    msg = events[-1]["message"]
+    v11 = lambda n: json.loads((MODULE_DIR / f"contracts/rag/v1.1/{n}.schema.json").read_text())
+    Draft202012Validator(v11("message")).validate(msg)
+    registry = Registry().with_resources([(v11("message")["$id"], Resource.from_contents(v11("message")))])
+    for ev in events:
+        Draft202012Validator(v11("stream-event"), registry=registry).validate(ev)
+    assert "1.236,85" in msg["content"] and "B2:B5" in msg["content"] and msg["grounded"] and msg["model"] is None
+    assert msg["citations"][0]["locator"] == {"kind": "sheet", "sheet": "Ventas", "cells": ["B2", "B3", "B5"], "range": "B2:B5"}
+    assert calls == 0  # the language model is not involved
+    assert env.up.queries[-1]["filters"] == [{"column": 1, "op": "eq", "values": ["Norte"]}]
+    history = env.run(env.svc.conversation(ALICE, uuid.UUID(cid)))["messages"]
+    assert history[-1]["citations"] == msg["citations"]
+    events, _ = env.ask("suma del importe de la región Oeste", docs=[DOC])
+    assert "No hay filas con region" in events[-1]["message"]["content"] and events[-1]["message"]["citations"] == []
+    assert len(env.oll.calls) == 0

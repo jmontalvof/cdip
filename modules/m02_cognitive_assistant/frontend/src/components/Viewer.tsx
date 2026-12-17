@@ -1,10 +1,11 @@
-// Document viewer (PDF.js): page navigation, zoom, selectable text, citation highlight, download and quick actions.
+// Document viewer: PDF with PDF.js (zoom, selectable text, citation highlight); other formats as their extracted
+// units (sheets with their rows, slides, sections, line blocks), download and quick actions.
 import { useEffect, useRef, useState } from "react";
 import { api, contentUrl } from "../api";
 import { t } from "../i18n";
-import { parseBbox, routeHash } from "../logic";
+import { isPdf, parseBbox, PDF_MEDIA, routeHash } from "../logic";
 import { loadPdf, type PdfDoc } from "../pdf";
-import type { Doc, Version } from "../types";
+import type { Dataset, DatasetRows, Doc, Version } from "../types";
 import { useDocuments } from "./Common";
 import { StatusBadge, useProcessing } from "./Documents";
 import { PdfPage } from "./PdfPage";
@@ -34,6 +35,58 @@ export function usePdf(url: string | null): { pdf: PdfDoc | null; error: string 
   return { pdf: url ? pdf : null, error };
 }
 
+const ROWS = 50;
+
+/** One unit of a non-PDF document: the rows of a sheet (from the cited row when there is one) or its text. */
+function UnitView({ docId, version, unit, fromRow }: { docId: string; version: number; unit: number; fromRow: number | null }) {
+  const [dataset, setDataset] = useState<Dataset | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [rows, setRows] = useState<DatasetRows | null>(null);
+  const [start, setStart] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setDataset(null); setRows(null); setText(null); setError(null);
+    Promise.all([api.datasets(docId, version), api.pages(docId, version, unit)]).then(([d, p]) => {
+      if (!alive) return;
+      const found = d.items.find((x) => x.idx === unit - 1) ?? null;
+      setDataset(found);
+      setStart(found ? Math.max(found.first_row, fromRow ?? found.first_row) : null);
+      setText(p.items[0]?.text ?? "");
+    }).catch((e) => { if (alive) setError((e as Error).message); });
+    return () => { alive = false; };
+  }, [docId, version, unit, fromRow]);
+  useEffect(() => {
+    if (!dataset || start === null) return;
+    let alive = true;
+    api.datasetRows(docId, version, dataset.idx, start, ROWS).then((r) => { if (alive) setRows(r); })
+      .catch((e) => { if (alive) setError((e as Error).message); });
+    return () => { alive = false; };
+  }, [docId, version, dataset, start]);
+  if (error) return <Notice kind="error" testId="viewer-error">{error}</Notice>;
+  if (!dataset) return text === null ? <p className="muted">{t("common.loading")}</p> : <pre className="unit-text" data-testid="unit-text">{text}</pre>;
+  return (
+    <div data-testid="dataset-view">
+      <p className="muted small">{t("viewer.dataset", { sheet: dataset.sheet ?? dataset.name, rows: dataset.row_count, a: dataset.first_row, b: dataset.last_row })}</p>
+      <div className="toolbar">
+        <button className="btn small" type="button" disabled={!start || start <= dataset.first_row}
+                onClick={() => setStart(Math.max(dataset.first_row, (start ?? 0) - ROWS))}>‹ {t("viewer.prevRows")}</button>
+        <button className="btn small" type="button" data-testid="rows-next" disabled={!rows?.rows.length || rows.rows[rows.rows.length - 1].row >= dataset.last_row}
+                onClick={() => setStart(rows!.rows[rows!.rows.length - 1].row + 1)}>{t("viewer.nextRows")} ›</button>
+      </div>
+      <div className="table-wrap">
+        <table className="table" data-testid="dataset-rows">
+          <thead><tr><th>{t("viewer.row")}</th>{rows?.columns.map((c) => <th key={c.letter}>{c.letter} · {c.name}</th>)}</tr></thead>
+          <tbody>{rows?.rows.map((r) => (
+            <tr key={r.row} data-row={r.row} className={r.row === fromRow ? "cited-row" : undefined}>
+              <th>{r.row}</th>{r.cells.map((v, i) => <td key={i}>{v}</td>)}
+            </tr>))}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function ViewerView({ docId, params, navigate }: { docId: string | null; params: Record<string, string>; navigate: (h: string) => void }) {
   const { docs } = useDocuments();
   const [doc, setDoc] = useState<Doc | null>(null);
@@ -50,8 +103,15 @@ export function ViewerView({ docId, params, navigate }: { docId: string | null; 
     Promise.all([api.document(docId), api.versions(docId)]).then(([d, v]) => { setDoc(d); setVersions(v.items); setError(null); })
       .catch((e) => setError((e as Error).message));
   }, [docId]);
-  const { pdf, error: pdfError } = usePdf(docId && version ? contentUrl(docId, version) : null);
-  const pages = pdf?.numPages ?? 0;
+  const media = versions.find((v) => v.version === version)?.media_type;
+  const isPdfVersion = media === undefined ? null : media === PDF_MEDIA;
+  const [units, setUnits] = useState(0);
+  useEffect(() => {
+    setUnits(0);
+    if (docId && version && isPdfVersion === false) api.processed(docId, version).then((d) => setUnits(d.page_count)).catch(() => setUnits(0));
+  }, [docId, version, isPdfVersion, proc[docId ?? ""]?.status]);
+  const { pdf, error: pdfError } = usePdf(docId && version && isPdfVersion ? contentUrl(docId, version) : null);
+  const pages = isPdfVersion === false ? units : pdf?.numPages ?? 0;
 
   if (!docId) {
     return (
@@ -80,22 +140,33 @@ export function ViewerView({ docId, params, navigate }: { docId: string | null; 
         <span data-testid="viewer-page">{t("viewer.pageOf", { p: page, n: pages || "…" })}</span>
         <button className="btn small" type="button" onClick={() => go(page + 1)} disabled={page >= pages} data-testid="viewer-next">›</button>
         <input type="number" min={1} max={pages || 1} value={page} onChange={(e) => go(Number(e.target.value))} className="page-input" aria-label={t("viewer.goTo")} />
-        <button className="btn small" type="button" onClick={() => setScale((s) => Math.max(0.5, s - 0.25))} aria-label={t("viewer.zoomOut")}>−</button>
-        <span>{Math.round(scale * 100)} %</span>
-        <button className="btn small" type="button" onClick={() => setScale((s) => Math.min(3, s + 0.25))} aria-label={t("viewer.zoomIn")}>＋</button>
+        {isPdfVersion !== false && <>
+          <button className="btn small" type="button" onClick={() => setScale((s) => Math.max(0.5, s - 0.25))} aria-label={t("viewer.zoomOut")}>−</button>
+          <span>{Math.round(scale * 100)} %</span>
+          <button className="btn small" type="button" onClick={() => setScale((s) => Math.min(3, s + 0.25))} aria-label={t("viewer.zoomIn")}>＋</button>
+        </>}
         <span className="grow" />
         <a className="btn small" href={contentUrl(docId, version || 1)} download data-testid="viewer-download">{t("docs.download")}</a>
-        <button className="btn small" type="button" onClick={() => navigate(routeHash("editor", docId))} data-testid="viewer-edit">{t("docs.edit")}</button>
+        {doc && isPdf(doc) && <button className="btn small" type="button" onClick={() => navigate(routeHash("editor", docId))} data-testid="viewer-edit">{t("docs.edit")}</button>}
         <button className="btn small" type="button" onClick={() => navigate(routeHash("versiones", docId))}>{t("docs.versions")}</button>
         <button className="btn small primary" type="button" onClick={() => navigate(routeHash("chat", null, { docs: docId }))}>{t("docs.ask")}</button>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {pdfError && <Notice kind="error" testId="viewer-error">{pdfError}</Notice>}
       {version !== doc?.current_version && doc && <Notice kind="warn">{t("viewer.oldVersion", { v: version, c: doc.current_version })}</Notice>}
-      <div className="pdf-stage" data-testid="pdf-stage">
-        {pdf && <PdfPage pdf={pdf} pageNumber={Math.min(page, pages)} scale={scale} highlight={bbox && Number(params.p) === page ? bbox : null} />}
-        {!pdf && !pdfError && <p className="muted">{t("common.loading")}</p>}
-      </div>
+      {params.l && <Notice testId="viewer-location">{t("viewer.cited", { where: params.l })}</Notice>}
+      {isPdfVersion === false ? (
+        <div className="unit-stage" data-testid="unit-stage">
+          {units > 0 ? <UnitView docId={docId} version={version} unit={Math.min(Math.max(1, page), units)}
+                                 fromRow={params.r && Number(params.p) === page ? Number(params.r) : null} />
+            : <p className="muted">{t("viewer.notProcessed")}</p>}
+        </div>
+      ) : (
+        <div className="pdf-stage" data-testid="pdf-stage">
+          {pdf && <PdfPage pdf={pdf} pageNumber={Math.min(page, pages)} scale={scale} highlight={bbox && Number(params.p) === page ? bbox : null} />}
+          {!pdf && !pdfError && <p className="muted">{t("common.loading")}</p>}
+        </div>
+      )}
     </section>
   );
 }

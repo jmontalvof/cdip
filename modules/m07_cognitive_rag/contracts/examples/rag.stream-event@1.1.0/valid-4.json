@@ -1,0 +1,22 @@
+{
+  "type": "sources",
+  "sources": [
+    {
+      "n": 1,
+      "document_id": "3f2b1c4d-1111-4222-8333-944455556666",
+      "title": "ventas.xlsx",
+      "version": 1,
+      "page": 1,
+      "excerpt": "Suma: 1.236,85",
+      "suspicious": false,
+      "locator": {
+        "kind": "sheet",
+        "sheet": "Ventas",
+        "range": "C2:C5",
+        "cells": [
+          "C2"
+        ]
+      }
+    }
+  ]
+}

@@ -1,11 +1,16 @@
 {
   "documents.document-version@1.0.0": "ba1c1d0eff446f5526646808aa75ff898181c6212049f7a248460811d0b66f67",
   "documents.document-version@1.1.0": "8d99f5ff1661e3b1207213425dcacb7bb669cc0d6de53dab755bcb0f77dd1225",
+  "documents.document-version@1.2.0": "c1941ad6111617303519c30c37967f3a993b2a9bf3cf3dec41431932b8d30d06",
   "documents.document@1.0.0": "948b6a9f44fbc891c0772b15b1ef39b1c2290ea7911128cd5f5eee1acae1903e",
   "documents.document@1.1.0": "fc146d67c947110b843ea27111bfcaf1ba7d231379d83f927a6597e6c21d9737",
+  "documents.document@1.2.0": "78c249d8d722e82f5a9b6a3f81ecaff5bc3e3035aa566e1cf3c3b204d2c3ed53",
   "documents.ingest-request@1.0.0": "2b782994b7af9e0f0c11b2d0be9936b70eab889695148130566c536e8b46446d",
   "documents.integrity-report@1.0.0": "afeeb3a5c6894c68b893d4cf6bf785afdb2f1f7e37ff1080d1ff9c12caa3f4b6",
   "documents.lifecycle-event@1.0.0": "2901c402fb91e90f4580f95ae5b7e5c80da7ca53a5357d0a10ee5c313e256793",
   "documents.lifecycle-event@1.1.0": "a230314ceedffcd553e66372d3ef457b9b6e565976a364957eb6eab9a522b909",
-  "documents.stats@1.0.0": "1fdbcafb66428055b3e60378e26f10295059d33737caf8d4dc56d1ade8a9a99c"
+  "documents.stats@1.0.0": "1fdbcafb66428055b3e60378e26f10295059d33737caf8d4dc56d1ade8a9a99c",
+  "documents.stats@1.1.0": "b2855c95706de4853054ded6eafc7dc73230d925ca88866cc7e208c357f29501",
+  "documents.storage-settings@1.0.0": "aa24e88316a6288087f6f8d551aaa5a5da1bdd3afc1b274da19954ed65e7367f",
+  "documents.upload-session@1.0.0": "6d67bed52969cbf7b797af7fa483775fc3695da91a42019d0f768e31ec7e0da3"
 }

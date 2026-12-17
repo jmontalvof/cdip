@@ -32,8 +32,8 @@ mkdir -p "$SEC" && chmod 700 "$SEC"
 for f in admin app; do (umask 022; python3 -c "import secrets;print(secrets.token_urlsafe(36))" > "$SEC/$f"); done
 
 echo "== build images"
-docker build -q -t cdip-m03:0.1.0 -f "$MOD/Dockerfile" . >/dev/null
-docker build -q -t cdip-m03-test:0.1.0 "$MOD/tests_isolated" >/dev/null
+docker build -q -t cdip-m03:0.2.0 -f "$MOD/Dockerfile" . >/dev/null
+docker build -q -t cdip-m03-test:0.2.0 "$MOD/tests_isolated" >/dev/null
 docker network create --internal "$NET" >/dev/null
 
 start_db() {
@@ -64,7 +64,7 @@ runner() {  # runner <label> <test file> [extra docker args...]
     -v "$REPO/$SEC/app:/run/secrets/app:ro" -v "$REPO/$SEC/admin:/run/secrets/admin:ro" \
     -v "$REPO/$MOD/tests:/module/tests:ro" -v "$REPO/$MOD/contracts:/module/contracts:ro" \
     -v "$REPO/$MOD/tests_isolated:/iso:ro" -v "$REPO/$OUT:/out" -v "$REPO/$OUT/state:/state" \
-    cdip-m03-test:0.1.0 python -m pytest -p no:cacheprovider -q -rA -s "/iso/$file" \
+    cdip-m03-test:0.2.0 python -m pytest -p no:cacheprovider -q -rA -s "/iso/$file" \
     --junitxml="/out/junit-$label.xml" 2>&1 | tee "$OUT/$label.log" | grep -E "passed|failed|error|MEASURES" || true
   grep -qE "^(=+ )?[0-9]+ passed" "$OUT/$label.log" && ! grep -qE "[0-9]+ (failed|error)" "$OUT/$label.log"
 }
@@ -80,14 +80,16 @@ app_ready() {
 echo "== phase inproc: integration with real PostgreSQL + real file systems (incl. 48 MiB tmpfs for ENOSPC)"
 start_db
 docker volume create cdip-m03-test-blobs >/dev/null
-docker run --rm --user 0 -v cdip-m03-test-blobs:/b --entrypoint sh cdip-m03:0.1.0 -c 'chown 10001:10001 /b'
+docker run --rm --user 0 -v cdip-m03-test-blobs:/b --entrypoint sh cdip-m03:0.2.0 -c 'chown 10001:10001 /b'
 runner inproc test_inprocess.py -v cdip-m03-test-blobs:/blobs --tmpfs /fullfs:size=48m,uid=10001,gid=10001
+echo "== phase uploads: resumable uploads, quotas, expiry, multiformat and admin settings (CR-0009)"
+runner uploads test_uploads.py -v cdip-m03-test-blobs:/blobs
 
 echo "== fresh database and volume for the service phases"
 docker rm -f cdip-m03-test-db >/dev/null
 docker volume rm cdip-m03-test-db-data cdip-m03-test-blobs >/dev/null
 docker volume create cdip-m03-test-blobs >/dev/null
-docker run --rm --user 0 -v cdip-m03-test-blobs:/b --entrypoint sh cdip-m03:0.1.0 -c 'chown 10001:10001 /b'
+docker run --rm --user 0 -v cdip-m03-test-blobs:/b --entrypoint sh cdip-m03:0.2.0 -c 'chown 10001:10001 /b'
 start_db
 docker run -d --name cdip-m03-test-app --hostname cdip-m03-test-app --network "$NET" --user 10001:10001 --read-only \
   --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true --memory 320m --cpus 0.5 --pids-limit 64 \
@@ -95,7 +97,7 @@ docker run -d --name cdip-m03-test-app --hostname cdip-m03-test-app --network "$
   -e CDIP_M03_DB_HOST=cdip-m03-test-db -e CDIP_M03_DB_PASSWORD_FILE=/run/secrets/cdip_m03_db_app_password \
   -e CDIP_M03_CORE_POLL_INTERVAL_S=0 -e CDIP_M03_DB_RETRY_INTERVAL_S=2 -e CDIP_M03_RECONCILE_GRACE_S=300 \
   -v "$REPO/$SEC/app:/run/secrets/cdip_m03_db_app_password:ro" -v cdip-m03-test-blobs:/var/lib/cdip-m03/blobs \
-  -v "$REPO/$MOD/tests_isolated/harness:/harness:ro" cdip-m03:0.1.0 python /harness/serve_writable.py >/dev/null
+  -v "$REPO/$MOD/tests_isolated/harness:/harness:ro" cdip-m03:0.2.0 python /harness/serve_writable.py >/dev/null
 app_ready
 SVC=(-e M03_BASE=http://cdip-m03-test-app:8000 -v cdip-m03-test-blobs:/blobs:ro)
 

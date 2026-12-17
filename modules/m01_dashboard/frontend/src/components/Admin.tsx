@@ -7,6 +7,7 @@ import { REFRESH_MAX, REFRESH_MIN, STATUS_META, THEMES, type ThemeId } from "../
 import type { AdminSettings, AdminUser, AuditEvent, DashboardEvent, IamUser, Overview, PlatformMetrics, SourceStats } from "../types";
 import { AiConfigPanel } from "./AiConfig";
 import { Logo } from "./Panels";
+import { FileSettings } from "./FileSettings";
 
 // ---------------------------------------------------------------- helpers
 export function bytes(n: number | null | undefined): string {
@@ -158,10 +159,11 @@ export function StorageView({ metrics }: { metrics: PlatformMetrics | null }) {
             <Stat label={t("storage.integrityOk")} value={d.integrity?.ok ?? 0} />
             <Stat label={t("storage.corrupted")} value={d.integrity?.corrupted ?? 0} />
             <Stat label={t("storage.missing")} value={d.integrity?.missing ?? 0} />
-            <Stat label={t("storage.maxSize")} value={bytes(d.max_document_bytes)} />
+            <Stat label={t("storage.maxSize")} value={d.max_document_bytes ? bytes(d.max_document_bytes) : t("files.noLimit")} />
             <Stat label={t("storage.retention")} value={t("storage.days", { d: d.retention_days ?? "—" })} />
           </div>
         </>)}</Source>
+      <FileSettings />
       <section className="card" data-testid="storage-host">
         <div className="card-head"><h2>{t("storage.hostDisk")}</h2></div>
         {host?.disk ? (<>

@@ -1,0 +1,22 @@
+{
+  "document_id": "3f2b1c4d-1111-4222-8333-944455556666",
+  "version": 1,
+  "dataset": 0,
+  "sheet": "Ventas",
+  "columns": [
+    {
+      "letter": "A",
+      "name": "fecha"
+    }
+  ],
+  "rows": [
+    {
+      "row": 2,
+      "cells": [
+        1
+      ]
+    }
+  ],
+  "first_row": 2,
+  "last_row": 5
+}

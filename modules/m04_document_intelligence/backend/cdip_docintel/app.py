@@ -28,6 +28,7 @@ from .core_client import CoreClient, CoreUnavailable
 from .db import Database, DatabaseUnavailable, MigrationError
 from .iam_client import IdentityUnavailable, Introspector, Principal, Unauthenticated
 from .m03_client import RepositoryClient, RepositoryUnavailable
+from .query import QueryError, TableQuery
 from .registration import Registrar
 from .service import DocintelService
 
@@ -36,7 +37,9 @@ _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 MESSAGES = {"unauthenticated": "Se requiere iniciar sesión.", "forbidden": "No tienes permisos para esta operación.",
             "identity_unavailable": "El servicio de identidad no está disponible; la operación se ha denegado por seguridad.",
             "not_found": "No hay datos de procesamiento para ese documento y versión.",
-            "not_retryable": "Solo se pueden reintentar los procesamientos que terminaron con error.",
+            "not_retryable": "Solo se pueden reintentar los procesamientos que terminaron con error o se cancelaron.",
+            "not_cancellable": "El procesamiento ya había terminado: no se puede cancelar.",
+            "invalid_query": "La consulta no es válida para estos datos.",
             "database_unavailable": "El servicio de inteligencia documental no está disponible.",
             "invalid_request": "La solicitud no es válida.", "internal_error": "Error interno de inteligencia documental."}
 
@@ -49,8 +52,11 @@ class ApiError(Exception):
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return json.dumps({"ts": self.formatTime(record), "level": record.levelname, "logger": record.name,
-                           "msg": record.getMessage(), "module": MODULE_ID})
+        entry = {"ts": self.formatTime(record), "level": record.levelname, "logger": record.name,
+                 "msg": record.getMessage(), "module": MODULE_ID}
+        if record.exc_info:  # the cause of an unhandled error must be in the log
+            entry["error"] = f"{record.exc_info[0].__name__}: {str(record.exc_info[1])[:500]}"
+        return json.dumps(entry)
 
 
 def now_iso() -> str:
@@ -263,6 +269,54 @@ def create_app(settings: DocintelSettings | None = None, *, client: CoreClient |
             raise ApiError(409, "not_retryable")
         return job
 
+    @app.post("/api/v1/jobs/{document_id}/{version}/cancel")
+    async def cancel(request: Request, document_id: str, version: int):
+        p = await principal(request)
+        if p.is_service:
+            raise ApiError(403, "forbidden")
+        owner = None if p.role == "ADMINISTRADOR" else p.subject
+        job = await svc.cancel(uid(document_id), version, owner)
+        if job is None:
+            raise ApiError(409, "not_cancellable")
+        return job
+
+    @app.get("/api/v1/documents/{document_id}/versions/{version}/datasets")
+    async def datasets(request: Request, document_id: str, version: int):
+        items = await svc.datasets(await scope(request), uid(document_id), version)
+        if items is None:
+            raise ApiError(404, "not_found")
+        return {"items": items}
+
+    @app.get("/api/v1/documents/{document_id}/versions/{version}/datasets/{idx}/rows")
+    async def dataset_rows(request: Request, document_id: str, version: int, idx: int, start: int = Query(1, ge=0),
+                           limit: int = Query(50, ge=1, le=200)):
+        try:
+            out = await svc.rows(await scope(request), uid(document_id), version, idx, start, limit)
+        except QueryError as exc:
+            raise ApiError(404, "not_found") from exc
+        if out is None:
+            raise ApiError(404, "not_found")
+        return out
+
+    @app.post("/api/v1/documents/{document_id}/versions/{version}/query")
+    async def table_query(request: Request, document_id: str, version: int):
+        owner = await scope(request)
+        raw = await request.body()
+        if len(raw) > 32768:
+            raise ApiError(413, "invalid_request")
+        try:
+            query = TableQuery.model_validate_json(raw or b"{}")
+        except ValueError as exc:
+            raise ApiError(422, "invalid_query") from exc
+        try:
+            out = await svc.query(owner, uid(document_id), version, query)
+        except QueryError as exc:
+            return JSONResponse({"error": {"code": exc.code, "message": MESSAGES["invalid_query"], "detail": exc.detail,
+                                           "correlation_id": request.state.cid}}, 422)
+        if out is None:
+            raise ApiError(404, "not_found")
+        return out
+
     @app.get("/api/v1/documents/{document_id}/versions/{version}")
     async def document(request: Request, document_id: str, version: int):
         d = await svc.document(await scope(request), uid(document_id), version)
@@ -278,11 +332,16 @@ def create_app(settings: DocintelSettings | None = None, *, client: CoreClient |
         return {"items": items}
 
     @app.get("/api/v1/documents/{document_id}/versions/{version}/chunks")
-    async def chunks(request: Request, document_id: str, version: int):
-        items = await svc.chunks(await scope(request), uid(document_id), version)
+    async def chunks(request: Request, document_id: str, version: int, offset: int = Query(0, ge=0),
+                     limit: int | None = Query(None, ge=1, le=2000)):
+        """All fragments, or one block of them (offset/limit, CR-0009: large documents are read block by block)."""
+        owner, doc = await scope(request), uid(document_id)
+        items = await svc.chunks(owner, doc, version, offset, limit)
         if items is None:
             raise ApiError(404, "not_found")
-        return {"items": items}
+        if limit is None:
+            return {"items": items}
+        return {"items": items, "total": await svc.chunk_count(owner, doc, version)}
 
     @app.get("/api/v1/documents/{document_id}/versions/{version}/tables")
     async def tables(request: Request, document_id: str, version: int):

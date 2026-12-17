@@ -127,3 +127,9 @@ el Dashboard).
 
 - Ver las limitaciones del editor en [PDF_EDITOR_EVALUATION.md](../architecture/PDF_EDITOR_EVALUATION.md).
 - El modo «Rápido» del asistente responde antes pero cita con menos regularidad que el modo «Preciso» (por defecto).
+
+## CR-0009 — Multiformato y archivos masivos
+
+**0.3.0.** «Adjuntar archivos» (10 formatos) con carga reanudable por bloques a través del BFF (streaming), cancelación y
+reanudación; progreso por etapas con cancelar y reintentar; visor de formatos no PDF con las filas citadas
+(`docintel.dataset-rows`); citas con localizador; editor solo para PDF.

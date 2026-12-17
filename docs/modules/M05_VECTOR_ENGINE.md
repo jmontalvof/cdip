@@ -53,3 +53,8 @@ bge-m3 con 4 hilos: unos 0,85 s por fragmento de 900 caracteres (lotes de 16). U
 - Integración (`scripts/cdip_db_integration.sh m05_vector_engine /module/tests`): PostgreSQL + pgvector reales y
   bge-m3 real (el runner se conecta a `cdip-ai-internal`).
 - E2E operativa (`scripts/m05_e2e.sh`): cadena real M14 → M03 → M04 → M05.
+
+## CR-0009 — Multiformato y archivos masivos
+
+**0.2.0.** Indexación por bloques de 256 fragmentos (M04 `/chunks?offset&limit`), activación al final, `locator` en los
+resultados (`vectors.search-result@1.1.0`), cancelación (`POST /api/v1/jobs/{d}/{v}/cancel`).

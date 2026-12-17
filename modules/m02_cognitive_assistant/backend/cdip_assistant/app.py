@@ -331,7 +331,7 @@ def create_app(settings: AssistantSettings | None = None, client: CoreClient | N
         return {"closed": True}
 
     # -- proxy (allow-list in bff.ROUTES); must stay the LAST /api/v2 route
-    @app.api_route("/api/v2/{alias}/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
+    @app.api_route("/api/v2/{alias}/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def proxy(request: Request, alias: str, path: str):
         return await gateway.proxy(request, alias, path)
 

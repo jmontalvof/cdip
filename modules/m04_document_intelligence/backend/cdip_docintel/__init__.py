@@ -2,4 +2,4 @@
 The originals are never modified: M04 reads verified copies from M03 and stores only derived data."""
 
 MODULE_ID = "M04"
-__version__ = "0.1.0"
+__version__ = "0.2.0"

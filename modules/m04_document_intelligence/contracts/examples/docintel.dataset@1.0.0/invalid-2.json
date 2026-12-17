@@ -1,0 +1,67 @@
+{
+  "document_id": "3f2b1c4d-1111-4222-8333-944455556666",
+  "version": 1,
+  "idx": 0,
+  "name": "Ventas",
+  "sheet": "Ventas",
+  "kind": "sheet",
+  "columns": [
+    {
+      "index": 1,
+      "letter": "A",
+      "name": "fecha",
+      "type": "date",
+      "count": 3,
+      "empty": 0,
+      "invalid": 0,
+      "min": "2026-01-02",
+      "max": "2026-01-04",
+      "sum": null
+    },
+    {
+      "index": 2,
+      "letter": "B",
+      "name": "region",
+      "type": "text",
+      "count": 3,
+      "empty": 0,
+      "invalid": 0,
+      "min": null,
+      "max": null,
+      "sum": null
+    },
+    {
+      "index": 3,
+      "letter": "C",
+      "name": "importe",
+      "type": "number",
+      "count": 3,
+      "empty": 0,
+      "invalid": 0,
+      "min": "0.3",
+      "max": "200.2",
+      "sum": "300.6"
+    },
+    {
+      "index": 4,
+      "letter": "D",
+      "name": "codigo",
+      "type": "text",
+      "count": 3,
+      "empty": 0,
+      "invalid": 0,
+      "min": null,
+      "max": null,
+      "sum": null
+    }
+  ],
+  "row_count": 0,
+  "first_row": 2,
+  "last_row": 5,
+  "col_offset": 0,
+  "header_row": 1,
+  "notes": {
+    "truncated_cells": 0,
+    "total_rows": 1
+  }
+}

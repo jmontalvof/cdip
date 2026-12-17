@@ -279,6 +279,28 @@ def test_admin_views_show_real_metrics(page: Page):
 
 
 @pytest.mark.skipif(PHASE == "outage", reason="identity needed")
+def test_file_settings_are_saved_audited_and_restored(page: Page):
+    """CR-0009: the administrator changes a storage setting from the panel; the repository applies it; then restored."""
+    before = page.request.get(BASE + "/api/v2/admin/storage").json()
+    assert before["max_file_bytes"] is None and len(before["formats"]) == 10
+    page.get_by_test_id("menu-almacenamiento").click()
+    expect(page.get_by_test_id("files-max_file_bytes")).to_have_value("")  # no fixed limit
+    try:
+        page.get_by_test_id("files-max_file_bytes").fill("2048")
+        page.get_by_test_id("files-save").click()
+        expect(page.get_by_test_id("file-settings-message")).to_contain_text("Ajustes guardados")
+        saved = page.request.get(BASE + "/api/v2/admin/storage").json()
+        assert saved["max_file_bytes"] == 2048 * 1024 * 1024 and saved["revision"] == before["revision"] + 1
+        shot(page, "admin-files")
+    finally:
+        page.get_by_test_id("files-max_file_bytes").fill("")
+        page.get_by_test_id("files-save").click()
+        expect(page.get_by_test_id("file-settings-message")).to_contain_text("Ajustes guardados")
+    after = page.request.get(BASE + "/api/v2/admin/storage").json()
+    assert after["max_file_bytes"] is None and after["storage_quota_bytes"] == before["storage_quota_bytes"]
+
+
+@pytest.mark.skipif(PHASE == "outage", reason="identity needed")
 def test_admin_users_and_audit(page: Page):
     page.get_by_test_id("menu-usuarios").click()
     expect(page.locator('[data-testid="user-row"][data-username="admin"]')).to_be_visible(timeout=15000)

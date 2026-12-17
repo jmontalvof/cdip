@@ -29,7 +29,7 @@ describe("portal shell", () => {
   ].join("\n");
   const text = visible(html);
   it("shows the 10 menu entries in Spanish", () => {
-    for (const label of ["Nueva conversación", "Historial", "Mis documentos", "Cargar PDF", "Visor PDF", "Editor PDF", "Versiones",
+    for (const label of ["Nueva conversación", "Historial", "Mis documentos", "Adjuntar archivos", "Visor", "Editor PDF", "Versiones",
       "Comparar documentos", "Informes", "Configuración"]) expect(text).toContain(label);
     expect((html.match(/data-testid="nav-[a-z]+"/g) ?? []).filter((x) => !/nav-(recent|conversation)"/.test(x)).length).toBe(10);
   });

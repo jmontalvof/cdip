@@ -83,3 +83,9 @@ de laboratorio sintéticos).
 - M00 está congelado y no publica memoria de proceso (el panel lo indica).
 - Recomendado: cambiar la contraseña del administrador, programar copias de las bases y volúmenes `cdip-*`, y publicar
   los portales por HTTPS si se abre el acceso más allá del túnel SSH (`CDIP_M0X_COOKIE_SECURE=true`).
+
+## Actualización CR-0009 (2026-12-17)
+
+La plataforma admite PDF, XLSX, XLS, DOCX, PPTX, CSV, TXT, MD, JSON y XML sin límite fijo de tamaño, con cargas
+reanudables y cálculos deterministas sobre datos tabulares. Ver
+[CR-0009](../change-control/CR-0009-MULTIFORMAT-MASSIVE-FILES.md).

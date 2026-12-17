@@ -3,9 +3,10 @@ manifest_version: 1
 id: M03
 slug: document-repository
 name: Document Repository
-version: 0.1.0
+version: 0.2.0
 description: >-
-  Permanent storage of original PDF documents: versioning, SHA-256 integrity (verified on write, on read and
+  Permanent storage of original documents (CR-0009: PDF, XLSX, XLS, DOCX, PPTX, CSV, TXT, MD, JSON and XML validated
+  by content; no fixed size limit, quotas set by an administrator; resumable uploads by blocks): versioning, SHA-256 integrity (verified on write, on read and
   periodically), document lifecycle, metadata and audit. Own PostgreSQL instance (cdip-m03-db) and own
   content-addressed volume. Writes are fail-closed (blocked in code) until M14 (IAM) exists.
 criticality: high
@@ -27,6 +28,11 @@ contracts:
     - {name: documents.lifecycle-event, version: 1.1.0, path: contracts/documents/v1.1/lifecycle-event.schema.json}
     - {name: documents.integrity-report, version: 1.0.0, path: contracts/documents/v1/integrity-report.schema.json}
     - {name: documents.stats, version: 1.0.0, path: contracts/documents/v1/stats.schema.json}
+    - {name: documents.stats, version: 1.1.0, path: contracts/documents/v1.1/stats.schema.json}
+    - {name: documents.document-version, version: 1.2.0, path: contracts/documents/v1.2/document-version.schema.json}
+    - {name: documents.document, version: 1.2.0, path: contracts/documents/v1.2/document.schema.json}
+    - {name: documents.upload-session, version: 1.0.0, path: contracts/documents/v1.2/upload-session.schema.json}
+    - {name: documents.storage-settings, version: 1.0.0, path: contracts/documents/v1.2/storage-settings.schema.json}
   consumes:
     - core.health-report@^1.0
     - core.module-manifest@^1.0
@@ -36,6 +42,7 @@ capabilities:
   - documents.storage
   - documents.integrity
   - documents.lifecycle
+  - documents.resumable-upload
 events:
   publishes:
     - documents.lifecycle-event@1.1.0

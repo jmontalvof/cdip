@@ -5,7 +5,7 @@ import { t, type UiKey } from "../i18n";
 import { conversationTitle, modelLabel, routeHash } from "../logic";
 import type { Conversation, Message, Models, Source, Task } from "../types";
 import { AnswerText, CitationList, DocPicker, SourcesPreview, useDocuments } from "./Common";
-import { ProcessingSteps, useProcessing, useUploadQueue } from "./Documents";
+import { ProcessingSteps, UploadActions, useProcessing, useUploadQueue } from "./Documents";
 import { Notice } from "./Shell";
 
 export const TASKS: { id: Task; label: UiKey }[] = [
@@ -74,8 +74,9 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
   // Documents deleted meanwhile are dropped from the selection (the picker only lists existing documents).
   useEffect(() => { if (!docsLoading) setScope((s) => s.filter((id) => docs.some((d) => d.id === id))); }, [docs, docsLoading]);
 
-  const pending = scope.filter((id) => proc[id] && proc[id]!.status !== "ready" && proc[id]!.status !== "error");
-  const failed = scope.filter((id) => proc[id]?.status === "error");
+  const stopped = (s: string) => s === "error" || s === "cancelled";
+  const pending = scope.filter((id) => proc[id] && proc[id]!.status !== "ready" && !stopped(proc[id]!.status));
+  const failed = scope.filter((id) => proc[id] && stopped(proc[id]!.status));
   const blocked = pending.length > 0 || failed.length > 0 || uploads.items.some((i) => i.state === "queued" || i.state === "uploading");
 
   const send = async () => {
@@ -159,6 +160,7 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
                 <strong>{it.file.name}</strong>
                 {it.state === "error" ? <div className="text-error small" data-testid="upload-error">{it.error}</div>
                   : <ProcessingSteps item={it} p={it.doc ? proc[it.doc.id] : null} />}
+                <UploadActions item={it} cancel={uploads.cancel} retry={uploads.retry} />
               </li>))}
           </ul>
         )}
@@ -193,7 +195,7 @@ export function ChatView({ conversationId, initialDocs, onConversationsChanged, 
           </button>
           <button type="button" className="btn ghost small" data-testid="chat-attach" title={t("chat.attachHint")}
                   onClick={() => fileRef.current?.click()}>{t("chat.attach")}</button>
-          <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="chat-attach-input"
+          <input ref={fileRef} type="file" accept={uploads.accept} multiple hidden data-testid="chat-attach-input"
                  onChange={(e) => { if (e.target.files) uploads.add(e.target.files); e.target.value = ""; }} />
         </div>
         <div className="muted small">{t("chat.disclaimer")}</div>

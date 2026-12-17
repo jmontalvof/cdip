@@ -135,11 +135,11 @@ def test_source_client_is_read_only_with_service_identity():
 
     async def go():
         c = SourceClient("http://cdip-m04:8000", SVC, transport=httpx.MockTransport(handler))
-        assert (await c.events(0))["items"] == [] and await c.chunks("d", 1) == [{"id": "x"}]
+        assert (await c.events(0))["items"] == [] and await c.chunks("d", 1, 0, 256) == {"items": [{"id": "x"}]}
         with pytest.raises(SourceRejected):
-            await c.chunks("gone", 1)
+            await c.chunks("gone", 1, 0, 256)
         with pytest.raises(SourceUnavailable):
-            await c.chunks("down", 1)
+            await c.chunks("down", 1, 0, 256)
         await c.aclose()
     asyncio.run(go())
     assert {m for m, _ in seen} == {"GET"} and {a for _, a in seen} == {f"Bearer {SVC}"}
@@ -156,7 +156,8 @@ def test_hybrid_fusion_is_reciprocal_rank():
 
     def row(i, score):
         return {"id": uuid.UUID(int=i), "document_id": uuid.UUID(int=99), "version": 1, "page": i, "ordinal": 0,
-                "section": None, "source": "text", "bbox": "[0, 0, 1, 1]", "text": f"t{i}", "score": score}
+                "section": None, "source": "text", "bbox": "[0, 0, 1, 1]", "text": f"t{i}", "score": score,
+                "locator": None}
     sem, txt = [row(1, 0.9), row(2, 0.8), row(3, 0.7)], [row(3, 0.5), row(4, 0.4)]
     out = svc._fuse(sem, txt, "hybrid", 3)
     assert [x["page"] for x in out] == [3, 1, 2]  # present in both lists wins
@@ -171,7 +172,14 @@ def test_contracts_examples_and_manifest():
                for p in glob.glob(str(MODULE_DIR / "contracts/vectors/v1/*.schema.json"))}
     assert sorted(schemas) == ["vectors.index-job", "vectors.search-request", "vectors.search-result", "vectors.stats"]
     provides = {f"{c['name']}@{c['version']}" for c in yaml.safe_load((MODULE_DIR / "module.yaml").read_text())["contracts"]["provides"]}
-    assert provides == {f"{n}@1.0.0" for n in schemas}
+    assert {f"{n}@1.0.0" for n in schemas} <= provides
+    # CR-0009: search-result@1.1.0 (multiformat locators) with its own examples
+    v11 = json.loads((MODULE_DIR / "contracts/vectors/v1.1/search-result.schema.json").read_text())
+    assert "vectors.search-result@1.1.0" in provides
+    Draft202012Validator.check_schema(v11)
+    for p in glob.glob(str(MODULE_DIR / "contracts/examples/vectors.search-result@1.1.0/*.json")):
+        ok = not list(Draft202012Validator(v11, format_checker=FormatChecker()).iter_errors(json.loads(Path(p).read_text())))
+        assert ok == Path(p).name.startswith("valid"), p
     for name, sc in schemas.items():
         Draft202012Validator.check_schema(sc)
         examples = sorted(glob.glob(str(MODULE_DIR / f"contracts/examples/{name}/*.json")))

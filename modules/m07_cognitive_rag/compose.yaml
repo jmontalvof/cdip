@@ -6,7 +6,7 @@ services:
     build:
       context: ../..
       dockerfile: modules/m07_cognitive_rag/Dockerfile
-    image: cdip-m07:0.2.0
+    image: cdip-m07:0.3.0
     container_name: cdip-m07
     hostname: cdip-m07
     environment:

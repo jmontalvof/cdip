@@ -98,10 +98,13 @@ def test_write_100mib_streaming_upload_and_download():
     got, size = sha_of_download(doc["id"])
     download_s = time.time() - t0
     assert (got, size) == (expected, len(data))
+    # CR-0009: there is no fixed size limit any more — a valid PDF above the former 100 MiB is accepted
+    over = corpus.large_valid_pdf(BIG + 8 * MiB, "over-former-limit")
+    r = httpx.post(BASE + "/api/v1/documents", content=chunks(over), timeout=600, headers={
+        **WHO, "X-CDIP-Metadata": encode_metadata({"title": "Mayor de 100 MiB", "original_filename": "mayor.pdf"}),
+        "X-Content-SHA256": hashlib.sha256(over).hexdigest()})
+    assert r.status_code == 201 and r.json()["current"]["size_bytes"] == len(over) > 100 * MiB, r.text
     rss = metric("cdip_m03_process_max_rss_bytes")
-    too_big = httpx.post(BASE + "/api/v1/documents", content=chunks(data + b"%" * (8 * MiB)), timeout=600, headers={
-        **WHO, "X-CDIP-Metadata": encode_metadata({"title": "x", "original_filename": "x.pdf"})})
-    assert too_big.status_code == 413
     small, latencies = [], []
     for i in range(3):  # 0.5 CPU container: the PDF check subprocess needs ~1-3 s; generous client timeout
         t1 = time.time()
@@ -137,7 +140,7 @@ def test_everything_persists_after_restart():
     assert rep["status"] == "ok"
     assert httpx.get(BASE + "/api/v1/consistency", headers=WHO).json()["consistent"] is True
     events = httpx.get(BASE + "/api/v1/events", headers=WHO).json()["items"]
-    assert [e["type"] for e in events].count("document.stored") == 4
+    assert [e["type"] for e in events].count("document.stored") == 5  # 100 MiB + >100 MiB + 3 small
 
 
 # ---------------------------------------------------------------- phase: interrupt (SIGKILL during a write)

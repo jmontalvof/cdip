@@ -222,3 +222,71 @@ API que el portal debe consumir (todas con el token del usuario, vía backend M0
   sistema 6/6 fases; recursos ajenos sin cambios.
 - Estado: CERRADA. Cuentas de laboratorio desactivadas de nuevo. ZIP consolidado regenerado en `reports/local/finished-cdip/`.
 - Nota: las E2E reactivan `e2e.portal.a`/`e2e.portal.b`; se desactivan de nuevo al terminar (cierre §7).
+
+## 10. CR-0009 — Inteligencia documental multiformato y archivos masivos (CERRADA)
+
+Base: commit `b12e4d4`. Cada fase se marca al validarse; si hay interrupción, continuar por la primera sin marcar.
+
+### Auditoría (2026-12-17) — hallazgos que obligan a cambiar
+- M03: solo PDF (`media_type` CHECK en BD, contrato `document-version@1.1.0` const, `pdfcheck.py`), límite fijo
+  `max_document_bytes` 100 MiB (máx. 2 GiB en config), subida en una sola petición (sin reanudación); ya escribe en
+  streaming a disco con SHA-256 incremental.
+- M04: `extract_worker` solo PDF, resultado entero en un JSON en memoria, `max_pages` 2000 fijo, directorio de trabajo
+  tmpfs de 384 MiB (un archivo de 500 MB no cabe), sin cancelación.
+- M05: `chunks.source` CHECK ('text','ocr'), sin localizador más allá de la página; contrato search-result@1.0.0 estricto.
+- M07: citas solo documento/versión/página; sin cálculo determinista sobre tablas.
+- M02: «Cargar PDF», `accept` PDF, BFF solo hace streaming de `application/pdf`, sin PUT, visor solo PDF.
+- M01: muestra el tamaño máximo, no lo configura.
+- Contratos implicados (todos `additionalProperties: false`) → versiones nuevas, nunca se editan las publicadas.
+
+### Diseño (resumen; detalle en CR-0009)
+- Formatos: PDF, XLSX, XLS, DOCX, CSV, PPTX, TXT, MD, JSON, XML, detectados por contenido + extensión en un
+  subproceso aislado (M03); macros/objetos detectados y nunca ejecutados; ZIP con control de ratio, entradas y cifrado;
+  XML sin DTD/entidades.
+- Tamaño sin límite fijo: ajustes de almacenamiento en BD de M03 (máx. por archivo opcional, cuota global y por usuario,
+  espacio libre mínimo, bloque, caducidad, formatos), editables por ADMINISTRADOR desde M01.
+- Carga reanudable por bloques (sesiones de carga en M03, `Upload-Offset`), streaming extremo a extremo vía BFF.
+- M04: extractores independientes `cdip_docintel/extractors/*`; salida NDJSON persistida por bloques; datos tabulares a
+  Parquet (DuckDB) con nº de fila de origen; solo perfiles/esquemas/muestras se vectorizan; consulta determinista
+  (suma, media, mín., máx., recuento, distintos, filtros, agrupación) con cita hoja/rango/filas/celdas; cancelación.
+- M05: `locator` y nuevos orígenes; M07: planificador (reglas + LLM validado) → cálculo en M04 → respuesta con cita exacta.
+
+### Fases
+- [x] P1 Evaluación de bibliotecas Excel (benchmark real) + CR-0009/ADR-027/ADR-028 en borrador
+- [x] P2 M03 formatos, ajustes dinámicos, sesiones de carga reanudables, contratos 1.2.0
+  - hecho: `formats.py`, `filecheck.py` (aislado), `limits.py`, migración 0002, `config.py` (0 = sin límite fijo)
+  - hecho: `service.py` (ajustes en BD, `room`/cuotas, `resolve_format`, `validate_file`, `finish_ingest`, media_type real)
+  - hecho: `uploads.py` (sesiones reanudables: bloques atómicos, lease, reserva de cuota, expiración)
+  - hecho: `app.py` (rutas /uploads, /admin/storage-settings ADMINISTRADOR, /config dinámico, contenido con su tipo), `errors.py`
+  - hecho: pruebas unitarias M03 67/67 (nuevo `test_m03_multiformat.py`; prueba del límite fijo actualizada por requisito)
+  - hecho: contratos document@1.2.0, document-version@1.2.0, stats@1.1.0, upload-session@1.0.0, storage-settings@1.0.0 bloqueados; M03 0.2.0; unitarias 68/68
+  - hecho: compose (cdip-m03:0.2.0, 1 CPU/768M), `scripts/m03_isolated_tests.sh` con fase `uploads` (`test_uploads.py`)
+  - corregido: los ajustes guardados se cargaban tras abrir el servicio (ahora en `db.on_connect`)
+  - evidencia: unitarias 68/68; aisladas con PostgreSQL real 17 + 8 + fases write/restart/SIGKILL/BD caída, rc=0
+  - pendiente en P7: desplegar y ejecutar `scripts/m03_e2e.sh` (aún no desplegado)
+- [x] P3 M04 extractores, datasets Parquet, consulta determinista, cancelación, contratos 1.1.0
+  - hecho: `extractors/` (pdf, docx, pptx, spreadsheet, csvfile, text, jsonfile, xmlfile; salida NDJSON), `tabular.py` (Parquet tipado),
+    `query.py` (consulta determinista), `extract_worker.py` (despachador). Probados a mano con ficheros reales.
+  - `.venv`: openpyxl 3.1.5, python-calamine 0.10.0, duckdb 2.0.1, defusedxml 0.7.1
+  - hecho: migración 0002, `service.py` (persistencia por lotes, datasets, cancelación), `app.py` (cancel/datasets/query), `config.py`,
+    contratos chunk@1.1.0, dataset/table-query/table-result@1.0.0 bloqueados, Dockerfile y compose (`cdip-m04:0.2.0`, volumen `cdip-m04-data`)
+  - evidencia: unitarias M04 34 superadas, 1 omitida (OCR); `cdip_db_integration.sh` usa etiqueta propia `cdip-it-*:local`
+  - evidencia: integración con PostgreSQL real y OCR dentro de la imagen 46/46; pendiente en P7: desplegar y `scripts/m04_e2e.sh`
+- [x] P4 M05 locator/orígenes (migración 0002, contrato 1.1.0)
+  - indexación por bloques de 256 (M04 `/chunks?offset&limit`), cancelación, M05 0.2.0; unitarias 17/17; integración real 25/25 (M04 46/46)
+- [x] P5 M07 citas con localizador y cálculo determinista (contratos 1.1.0)
+  - `cdip_rag/tables.py` (planificador por reglas sobre valores reales, sin cálculo en el LLM), muestreo por bloques, contratos 1.1.0, M07 0.3.0
+  - evidencia: unitarias 66/66; integración real (PostgreSQL + modelo) 87/87
+- [x] P6 M02 «Adjuntar archivos», carga reanudable, visor no PDF; M01 ajustes de archivos
+  - hecho: M02 0.3.0 (BFF uploads/datasets/cancel con streaming, `uploadFile` reanudable, visor no PDF, i18n), M04 `dataset-rows@1.0.0`
+  - evidencia: backend M02 78, Vitest 32 (tsc limpio), M04 35+1 omitida
+  - hecho: M01 0.4.0 «Archivos y cargas» (`/api/v2/admin/storage`, `FileSettings.tsx`); backend M01 69, Vitest 37
+- [x] P7: validación, despliegue, E2E y masivas.
+  - desplegado M03 0.2.0, M04 0.2.0, M05 0.2.0, M07 0.3.0, M02 0.3.0, M01 0.4.0 (copia de BD en reports/local/backups; datos intactos)
+  - corregido: M03/M04/M05 no se volvían a registrar en M00 al cambiar de versión
+  - E2E: M01 23 (2 omitidas), M02 15 (1 omitida; nuevas 11b/11c), M03 5 (1 omitida), M04 8, M05 4, M07 9
+  - masivas PASS: CSV 521 MiB (reanudada), XLSX 141 MiB, PDF 106 MiB; sumas exactas; sin OOM (reports/local/massive/)
+  - corregido tras la 1.ª ejecución: derrame de DuckDB en consultas y filtro ignorado en columnas de alta cardinalidad
+  - regresión final: validate 6/6 (599, 1 omitida); integración M04 48, M05 25, M07 88; M03 aisladas rc=0; E2E M01 24, M02 15, M03 5,
+    M04 8, M05 4, M07 9; sistema 6/6; cuentas e2e.portal.*, sys.lab.* y e2e.masivo desactivadas
+- [x] P8 Documentación, ZIP `cdip-finished-20261217.zip` (153/153), commit y push — CR-0009 CERRADA

@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cdip://contracts/docintel.table-result/1.0.0",
+  "title": "Table Result",
+  "description": "Result of a deterministic calculation with the sheet, range, rows and cells it comes from (CR-0009). Values are decimal strings.",
+  "x-cdip-contract": {
+    "name": "docintel.table-result",
+    "version": "1.0.0",
+    "owner": "M04",
+    "status": "stable"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_id",
+    "version",
+    "dataset",
+    "name",
+    "sheet",
+    "kind",
+    "operation",
+    "column",
+    "group_by",
+    "filters",
+    "value",
+    "matched_rows",
+    "used_rows",
+    "groups",
+    "total_groups",
+    "citation",
+    "warnings"
+  ],
+  "properties": {
+    "document_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dataset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "name": {
+      "type": "string"
+    },
+    "sheet": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "sheet",
+        "records"
+      ]
+    },
+    "operation": {
+      "enum": [
+        "sum",
+        "avg",
+        "min",
+        "max",
+        "count",
+        "count_distinct"
+      ]
+    },
+    "column": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "letter",
+        "name"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "letter": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "group_by": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "letter",
+        "name"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "letter": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "filters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "column",
+          "op",
+          "values"
+        ],
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "value": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "matched_rows": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "used_rows": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "groups": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value",
+          "rows",
+          "first_row",
+          "last_row",
+          "cells"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "first_row": {
+            "type": "integer"
+          },
+          "last_row": {
+            "type": "integer"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,3}[0-9]+$"
+            },
+            "maxItems": 10
+          }
+        }
+      }
+    },
+    "total_groups": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sheet",
+        "kind",
+        "column",
+        "range",
+        "first_row",
+        "last_row",
+        "rows",
+        "contiguous",
+        "cells"
+      ],
+      "properties": {
+        "sheet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "sheet",
+            "records"
+          ]
+        },
+        "column": {
+          "type": "string"
+        },
+        "range": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "first_row": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_row": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "contiguous": {
+          "type": "boolean"
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,3}[0-9]+$"
+          },
+          "maxItems": 10
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

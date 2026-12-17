@@ -1,7 +1,9 @@
 """M03 configuration (CDIP_M03_* environment variables). Fail-closed validation.
 
 All storage limits are configurable (retention, maximum document size, quota, free-space floor); the write
-policy is not (see policy.py).
+policy is not (see policy.py). CR-0009 (ADR-028): there is no fixed maximum document size (0 = no fixed limit); the
+values below are only the INITIAL storage settings, which an administrator then edits at runtime (storage_settings
+table, from M01).
 """
 
 from __future__ import annotations
@@ -62,10 +64,16 @@ class DocumentsSettings(BaseModel):
     db_retry_interval_s: float = Field(default=5.0, gt=0, le=300)
     # ---- own content-addressed volume
     blob_root: Path = Path("/var/lib/cdip-m03/blobs")
-    # ---- configurable limits (approved defaults: 100 MiB, 20 GiB, 30 days)
-    max_document_bytes: int = Field(default=100 * MiB, ge=1024, le=2 * GiB)
+    # ---- initial storage settings (CR-0009: no fixed size limit; quotas, free space and resources bound uploads)
+    max_document_bytes: int = Field(default=0, ge=0)          # 0 = no fixed limit per file
     storage_quota_bytes: int = Field(default=20 * GiB, ge=1 * MiB)
+    user_quota_bytes: int = Field(default=0, ge=0)            # 0 = no per-user quota (the global quota applies)
     min_free_bytes: int = Field(default=10 * GiB, ge=0)
+    upload_chunk_bytes: int = Field(default=8 * MiB, ge=256 * 1024, le=64 * MiB)
+    upload_session_ttl_h: float = Field(default=24.0, gt=0, le=720)
+    max_parallel_uploads: int = Field(default=4, ge=1, le=32)
+    zip_max_ratio: float = Field(default=200.0, ge=10, le=10000)
+    zip_max_entries: int = Field(default=100000, ge=100, le=10000000)
     retention_days: float = Field(default=30.0, gt=0, le=3650)
     # ---- background tasks (0 disables)
     purge_interval_s: float = Field(default=3600.0, ge=0)
@@ -79,6 +87,8 @@ class DocumentsSettings(BaseModel):
     pdf_check_cpu_s: int = Field(default=15, ge=1, le=300)
     # At most this many validation subprocesses run at once (others wait their turn; the timeout starts when they run)
     pdf_check_concurrency: int = Field(default=2, ge=1, le=16)
+    # Large files get proportionally more time: timeout and CPU grow by this many seconds per MiB
+    check_seconds_per_mib: float = Field(default=0.1, ge=0, le=10)
     module_dir: Path = MODULE_DIR
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
@@ -134,7 +144,7 @@ class DocumentsSettings(BaseModel):
             raise ValueError("self_register requires a registration token (CDIP_M03_REGISTRATION_TOKEN_FILE)")
         if self.iam_url and (self.service_token is None or len(self.service_token.get_secret_value()) < 32):
             raise ValueError("iam_url requires a service token of at least 32 characters (CDIP_M03_SERVICE_TOKEN_FILE)")
-        if self.max_document_bytes > self.storage_quota_bytes:
+        if self.max_document_bytes and self.max_document_bytes > self.storage_quota_bytes:
             raise ValueError("max_document_bytes cannot exceed storage_quota_bytes")
         return self
 

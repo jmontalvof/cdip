@@ -45,6 +45,7 @@ MESSAGES = {"unauthenticated": "Se requiere iniciar sesión.", "forbidden": "No 
             "documents_required": "Selecciona al menos un documento para esta tarea.",
             "two_documents_required": "Selecciona al menos dos documentos para compararlos.",
             "document_not_ready": "Algún documento seleccionado no existe, no te pertenece o aún se está procesando.",
+            "document_too_large": "Los documentos son demasiado grandes para compararlos línea a línea.",
             "upstream_unavailable": "Un servicio necesario no está disponible en este momento. Inténtalo de nuevo en unos minutos.",
             "database_unavailable": "El motor de consultas no está disponible.",
             "invalid_request": "La solicitud no es válida.", "internal_error": "Error interno del motor de consultas."}

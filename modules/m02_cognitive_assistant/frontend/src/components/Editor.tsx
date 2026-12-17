@@ -6,6 +6,7 @@ import { api, ApiError, draftUrl, originalUrl } from "../api";
 import { t, type UiKey } from "../i18n";
 import { mergeLineRects, moveItem, normRect, parseRanges, routeHash, type Rect } from "../logic";
 import type { EditOp, EditorSession, ValidationReport } from "../types";
+import { isPdf } from "../logic";
 import { DocPicker, useDocuments } from "./Common";
 import { PdfPage, type PageView } from "./PdfPage";
 import { Notice } from "./Shell";
@@ -31,7 +32,8 @@ function readBase64(file: File): Promise<string> {
 }
 
 export function EditorView({ docId, navigate }: { docId: string | null; navigate: (h: string) => void }) {
-  const { docs } = useDocuments();
+  const all = useDocuments().docs;
+  const docs = all.filter(isPdf);  // the editor works on PDF only
   const [sess, setSess] = useState<EditorSession | null>(null);
   const [rev, setRev] = useState(0);
   const [page, setPage] = useState(1);

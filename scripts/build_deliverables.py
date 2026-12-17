@@ -223,7 +223,7 @@ def diagram(png: Path, svg: Path) -> None:
 # ------------------------------------------------------------------ test report from real results
 # Suites of the CURRENT platform (older planned/registered phases of closed modules are historical evidence elsewhere).
 CURRENT = ["it/*", "m03-isolated", "m01-e2e/registered", "m01-e2e/outage", "m02-e2e/portal", "m02-e2e/outage",
-           "m03-e2e/registered", "m04-e2e", "m05-e2e", "m07-e2e", "system-tests", "models-evidence"]
+           "m03-e2e/registered", "m04-e2e", "m05-e2e", "m07-e2e", "system-tests", "models-evidence", "massive"]
 
 
 def current_files(pattern: str = "*") -> list[str]:
@@ -311,6 +311,8 @@ SHOTS = ["m02-e2e/portal/portal-05-chat-answer.png", "m02-e2e/portal/portal-05-c
          "m02-e2e/portal/portal-06-editor-changes.png", "m02-e2e/portal/portal-06-editor-validation.png",
          "m02-e2e/portal/portal-06-versions.png", "m02-e2e/portal/portal-07-compare.png", "m02-e2e/portal/portal-08-report.png",
          "m02-e2e/portal/portal-10-mobile-documents.png", "m01-e2e/registered/registered-dashboard-registered.png",
+         "m02-e2e/portal/portal-11b-calculation.png", "m02-e2e/portal/portal-11b-cited-cells.png",
+         "m01-e2e/registered/registered-admin-files.png",
          "m01-e2e/registered/registered-admin-monitoring.png", "m01-e2e/registered/registered-admin-storage.png",
          "m01-e2e/registered/registered-admin-users.png", "m01-e2e/registered/registered-admin-audit.png"]
 
@@ -361,6 +363,8 @@ def main() -> None:
     final_report = docs / "INFORME_FINAL.md"
     if final_report.exists():
         shutil.copy(final_report, OUT / "INFORME_FINAL.md")
+    for cr in ("change-control/CR-0009-MULTIFORMAT-MASSIVE-FILES.md", "architecture/TABULAR_ENGINE_EVALUATION.md"):
+        shutil.copy(ROOT / "docs" / cr, OUT / Path(cr).name)
     # evidence (results, evidence JSON, screenshots); never secrets
     extra = glob.glob(str(REPORTS / "finished-cdip-tmp" / "gates.*")) + glob.glob(str(REPORTS / "finished-cdip-tmp" / "integration.log"))
     for pattern in ("*",):
