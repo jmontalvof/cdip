@@ -223,7 +223,7 @@ def diagram(png: Path, svg: Path) -> None:
 # ------------------------------------------------------------------ test report from real results
 # Suites of the CURRENT platform (older planned/registered phases of closed modules are historical evidence elsewhere).
 CURRENT = ["it/*", "m03-isolated", "m01-e2e/registered", "m01-e2e/outage", "m02-e2e/portal", "m02-e2e/outage",
-           "m03-e2e/registered", "m04-e2e", "m05-e2e", "m07-e2e", "system-tests", "models-evidence", "massive"]
+           "m03-e2e/registered", "m04-e2e", "m05-e2e", "m07-e2e", "system-tests", "models-evidence", "massive", "formats"]
 
 
 def current_files(pattern: str = "*") -> list[str]:

@@ -91,6 +91,7 @@ petición y extracción en memoria. Las hojas de cálculo grandes no podían con
 | Frontends (Vitest) | M02 32, M01 37 |
 | E2E en la plataforma desplegada | M01 24 (2 omitidas), M02 15 (1 omitida), M03 5 (1 omitida), M04 8, M05 4, M07 9 |
 | `scripts/system_tests.sh` | 6 fases y endurecimiento, rc=0 |
+| `scripts/formats_test.sh` (10 formatos en la plataforma, generados con sus librerías habituales) | 10/10 PASS |
 | Archivos masivos (>500 MB, >100 MB) | PASS; ver «Archivos masivos» |
 
 ## Archivos masivos

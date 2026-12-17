@@ -290,3 +290,4 @@ Base: commit `b12e4d4`. Cada fase se marca al validarse; si hay interrupción, c
   - regresión final: validate 6/6 (599, 1 omitida); integración M04 48, M05 25, M07 88; M03 aisladas rc=0; E2E M01 24, M02 15, M03 5,
     M04 8, M05 4, M07 9; sistema 6/6; cuentas e2e.portal.*, sys.lab.* y e2e.masivo desactivadas
 - [x] P8 Documentación, ZIP `cdip-finished-20261217.zip` (153/153), commit y push — CR-0009 CERRADA
+  - comprobación final: `scripts/formats_test.sh` 10/10 formatos en la plataforma desplegada (incluido XLS real)
